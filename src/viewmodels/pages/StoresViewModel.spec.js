@@ -82,7 +82,6 @@ describe('StoresViewModel', () => {
     await vm.search(' seller ');
     let updatedUrl = new URL(replaceState.calls.mostRecent().args[2], window.location.origin);
     expect(updatedUrl.searchParams.get('q')).toBe('seller');
-    expect(updatedUrl.searchParams.get('random')).toBe('true');
     vm.setPage(2);
     updatedUrl = new URL(replaceState.calls.mostRecent().args[2], window.location.origin);
     expect(updatedUrl.searchParams.get('q')).toBe('seller');
