@@ -71,7 +71,7 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GHCR_PAT }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Extract metadata (tags, labels)
         id: meta
@@ -84,7 +84,7 @@ jobs:
           labels: |
             org.opencontainers.image.title=Qatu Client
             org.opencontainers.image.description=Single Page Application for Qatu Marketplace
-            org.opencontainers.image.url=https://gitlab.com/jala-university1/cohort-5/ES.CSSD-245.GA.T2.26.M2/SD/group-b/grupo-2/client
+            org.opencontainers.image.url=https://github.com/JalaU-Capstones/qatu-client
             org.opencontainers.image.source=https://github.com/JalaU-Capstones/qatu-client
 
       - name: Build & push
