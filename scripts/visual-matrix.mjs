@@ -1784,19 +1784,25 @@ for (const route of activeRoutes) {
                   );
                 })(),
                 themeAdaptedTable: (() => {
-                  const panel = document.querySelector('.q-admin-audit-logs-filters-panel');
-                  const input = document.querySelector('.q-admin-audit-logs-input');
-                  const table = document.querySelector('.q-admin-audit-logs-table');
-                  const stripedRow = table?.querySelector(
-                    'tbody tr.q-admin-audit-logs-row:nth-of-type(3)'
-                  );
-                  if (!panel || !input || !table || !stripedRow) return false;
+                  const table = document.querySelector('.q-admin-applications-table');
+                  const header = table?.querySelector('thead th');
+                  const rows = table?.querySelectorAll('tbody tr');
+                  if (!table || !header || !rows || rows.length < 2) return false;
+
+                  const tableStyles = getComputedStyle(table);
+                  const headerStyles = getComputedStyle(header);
+                  const firstRowColor = getComputedStyle(rows[0]).backgroundColor;
+                  const secondRowColor = getComputedStyle(rows[1]).backgroundColor;
+                  const hasVisibleColor = (color) =>
+                    color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent';
+
                   return (
-                    getComputedStyle(panel).backgroundColor !== 'rgba(0, 0, 0, 0)' &&
-                    getComputedStyle(input).color !== 'rgba(0, 0, 0, 0)' &&
-                    getComputedStyle(stripedRow).backgroundColor !==
-                      getComputedStyle(table.querySelector('tbody tr.q-admin-audit-logs-row'))
-                        .backgroundColor
+                    tableStyles.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+                    hasVisibleColor(tableStyles.color) &&
+                    hasVisibleColor(headerStyles.backgroundColor) &&
+                    hasVisibleColor(headerStyles.color) &&
+                    hasVisibleColor(secondRowColor) &&
+                    firstRowColor !== secondRowColor
                   );
                 })(),
                 footer: check('.q-footer'),
