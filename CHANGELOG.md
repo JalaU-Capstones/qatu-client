@@ -30,6 +30,8 @@ All notable changes to Qatu Client will be documented in this file.
 
 ### Container Images
 
+All v3.0.0 client images were published for `linux/amd64` only. The GHCR workflow's multi-architecture push failed with `permission_denied: write_package`; the tags below were published manually.
+
 - `ghcr.io/jalau-capstones/qatu-client:v3.0.0`
 - `ghcr.io/jalau-capstones/qatu-client:latest`
 - `registry.gitlab.com/jala-university1/cohort-5/es.cssd-245.ga.t2.26.m2/sd/group-b/grupo-2/client:v3.0.0`

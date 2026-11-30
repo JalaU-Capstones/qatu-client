@@ -32,6 +32,8 @@ Product and seller ratings, locale/timezone support, and a refined store experie
 
 ## Container Images
 
+The v3.0.0 client tags were published manually for `linux/amd64`. The automatic GitHub multi-architecture workflow failed with `permission_denied: write_package`; no `linux/arm64` client image was published.
+
 ```text
 ghcr.io/jalau-capstones/qatu-client:v3.0.0
 ghcr.io/jalau-capstones/qatu-client:latest
