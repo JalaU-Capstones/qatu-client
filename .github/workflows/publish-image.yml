@@ -33,14 +33,15 @@ on:
         required: false
         type: string
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   publish:
     name: Build & push to GHCR (multi-arch)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-      packages: write
 
     steps:
       - name: Checkout
