@@ -1143,14 +1143,15 @@ for (const route of activeRoutes) {
               const originalFetch = window.fetch.bind(window);
               window.fetch = async (input, init) => {
                 const url = typeof input === 'string' ? input : input?.url || '';
+                const method = (init?.method || 'GET').toUpperCase();
                 if (
                   url.includes('/v1/auth/me') ||
                   url.includes('/v1/profiles/') ||
                   url.includes('/v1/conversations') ||
                   url.includes('/v1/cart') ||
                   url.includes('/v1/seller/products') ||
-                  url.includes('/v1/products?') ||
-                  url.includes('/v1/products/') ||
+                  (method === 'GET' &&
+                    (url.includes('/v1/products?') || url.includes('/v1/products/'))) ||
                   url.includes('/v1/categories') ||
                   url.includes('/v1/orders') ||
                   url.includes('/v1/admin/seller-applications') ||
