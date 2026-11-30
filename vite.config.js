@@ -3,18 +3,21 @@ import istanbul from 'vite-plugin-istanbul';
 
 export default defineConfig(({ mode }) => {
   const coverageEnabled = loadEnv(mode, '.', 'VITE_').VITE_COVERAGE === 'true';
+  const plugins = coverageEnabled
+    ? [
+        istanbul({
+          include: ['src/**/*.js'],
+          exclude: ['node_modules', 'src/**/*.spec.js', 'src/testing/**'],
+          extension: ['.js'],
+          requireEnv: true,
+        }),
+      ]
+    : [];
 
   return {
     root: '.',
     base: '/',
-    plugins: [
-      istanbul({
-        include: ['src/**/*.js'],
-        exclude: ['node_modules', 'src/**/*.spec.js', 'src/testing/**'],
-        extension: ['.js'],
-        requireEnv: true,
-      }),
-    ],
+    plugins,
     server: {
       port: 5173,
       watch: {
@@ -38,7 +41,7 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist',
       chunkSizeWarningLimit: 750,
-      sourcemap: coverageEnabled,
+      sourcemap: coverageEnabled ? 'hidden' : false,
     },
   };
 });
