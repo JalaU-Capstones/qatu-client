@@ -59,6 +59,20 @@ describe('ProductsApi', () => {
       expect(fetchSpy).toHaveBeenCalledWith('/products?page=3&limit=10');
     });
 
+    it('filters products by seller ID for public storefront listings', async () => {
+      fetchSpy = jasmine
+        .createSpy('apiFetchFn')
+        .and.returnValues(Promise.resolve(listResponse([])));
+      api = new ProductsApi({ apiFetchFn: fetchSpy });
+
+      await api.getProducts({ page: 1, limit: 100, sellerId: 'seller-1' });
+
+      const requestUrl = new URL(fetchSpy.calls.first().args[0], 'http://x');
+      expect(requestUrl.pathname).toBe('/products');
+      expect(requestUrl.searchParams.get('seller_id')).toBe('seller-1');
+      expect(requestUrl.searchParams.get('limit')).toBe('100');
+    });
+
     it('should send search and filters with the API parameter names', async () => {
       fetchSpy = jasmine
         .createSpy('apiFetchFn')

@@ -74,12 +74,28 @@ describe('StoresView', () => {
 
     expect(container.querySelectorAll('.q-store-card').length).toBe(20);
     const card = container.querySelector('.q-store-card');
-    expect(card.getAttribute('aria-disabled')).toBe('true');
-    expect(card.title).toBe('Perfil de vendedor próximamente');
+    expect(card.tagName).toBe('A');
+    expect(card.getAttribute('href')).toBe('/stores/@vendedor0');
+    expect(card.hasAttribute('data-route')).toBe(true);
     expect(card.querySelector('.q-store-card__name').textContent).toBe('Vendedor 0');
     expect(card.querySelector('.q-store-card__bio').textContent).toBe('Descripción 0');
     expect(card.querySelector('.q-store-card__count').textContent).toBe('1 productos');
     expect(card.querySelector('.q-store-card__initials').textContent).toBe('V0');
+  });
+
+  it('navigates to a seller store when the card content is clicked', async () => {
+    const onNavigate = jasmine.createSpy('onNavigate');
+    viewModel = new StoresViewModel({
+      sellersApi: { listSellers: () => Promise.resolve([makeSeller(0)]) },
+      onNavigate,
+    });
+    view = new StoresView({ viewModel, onNavigate });
+    view.mount(container);
+    await viewModel.load();
+
+    container.querySelector('.q-store-card__name').click();
+
+    expect(onNavigate).toHaveBeenCalledOnceWith('/stores/@vendedor0');
   });
 
   it('renders pluralized toolbar text and pagination for multiple pages', async () => {

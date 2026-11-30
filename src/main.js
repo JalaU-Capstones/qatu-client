@@ -18,6 +18,7 @@ import './views/components/recommendation-card.css';
 import './views/components/auth.css';
 import './views/pages/catalog.css';
 import './views/pages/stores.css';
+import './views/pages/ratings.css';
 import './views/pages/orders.css';
 import './views/pages/seller-orders.css';
 import './views/pages/seller-products.css';
@@ -88,6 +89,7 @@ import { SellerApplyPageView } from './views/pages/SellerApplyPageView.js';
 import { SellerOrdersPageView } from './views/pages/SellerOrdersPageView.js';
 import { SellerProductFormView } from './views/pages/SellerProductFormView.js';
 import { SellerProductsPageView } from './views/pages/SellerProductsPageView.js';
+import { SellerStoreView } from './views/pages/SellerStoreView.js';
 import { StoresView } from './views/pages/StoresView.js';
 
 const app = document.getElementById('app');
@@ -676,6 +678,15 @@ if (app) {
         initialPage: Number(new URLSearchParams(window.location.search).get('page')) || 1,
       }),
       onNavigate: (path) => router.navigate(path),
+    });
+    currentPageView.mount(mainEl);
+  });
+  router.addRoute('/stores/:handle', (_path, params) => {
+    clearCurrentView('stores');
+    currentPageView = new SellerStoreView({
+      handle: params.handle,
+      onNavigate: (path) => router.navigate(path),
+      onAddToCart: onAddToCartHandler,
     });
     currentPageView.mount(mainEl);
   });

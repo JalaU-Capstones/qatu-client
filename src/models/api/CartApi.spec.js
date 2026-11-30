@@ -161,6 +161,25 @@ describe('CartApi', () => {
   });
 
   describe('getCart', () => {
+    it('sends locale and timezone headers without adding timezone to the query string', async () => {
+      const requestSpy = spyOn(window, 'fetch').and.resolveTo(
+        new Response(JSON.stringify({ data: [], meta: {} }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+      const defaultApi = new CartApi();
+
+      await defaultApi.getCart({ include: ['product'] });
+
+      const [url, init] = requestSpy.calls.mostRecent().args;
+      const requestUrl = new URL(url);
+      expect(requestUrl.searchParams.get('include')).toBe('product');
+      expect(requestUrl.searchParams.has('timezone')).toBe(false);
+      expect(init.headers['X-Locale']).toBeTruthy();
+      expect(init.headers['X-Timezone']).toBeTruthy();
+    });
+
     it('sends ?include=product when include=[product] is passed', async () => {
       const spy = jasmine
         .createSpy('apiFetchFn')

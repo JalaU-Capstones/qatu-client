@@ -93,6 +93,55 @@ describe('OrderDetailComponent', () => {
     expect(notice.textContent).toContain('Cancelada');
   });
 
+  it('shows rating controls only for eligible delivered order items and reports rated scores', () => {
+    const onRate = jasmine.createSpy('onRate');
+    const deliveredOrder = {
+      ...sampleOrder,
+      status: 'delivered',
+      items: [sampleOrder.items[0]],
+    };
+    const component = new OrderDetailComponent({
+      order: deliveredOrder,
+      onRate,
+      ratingData: {
+        products: {
+          [deliveredOrder.items[0].product_id]: {
+            eligible: true,
+            alreadyRated: false,
+            orderId: deliveredOrder.id,
+          },
+        },
+        sellers: [],
+      },
+    });
+    const element = component.render();
+    const button = element.querySelector('.q-order-detail__rating-button');
+    expect(button.textContent).toBe('Calificar este producto');
+    button.click();
+    expect(onRate).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        targetType: 'product',
+        targetId: deliveredOrder.items[0].product_id,
+        orderId: deliveredOrder.id,
+      })
+    );
+
+    component.setRatingData({
+      products: {
+        [deliveredOrder.items[0].product_id]: {
+          eligible: false,
+          alreadyRated: true,
+          rating: { rating: 4 },
+        },
+      },
+      sellers: [],
+    });
+    expect(component.element.querySelector('.q-order-detail__rating-status').textContent).toContain(
+      '4 estrellas'
+    );
+    expect(component.element.querySelector('.q-order-detail__rating-button')).toBeNull();
+  });
+
   it('invokes onBack callback when back button is clicked', () => {
     const backSpy = jasmine.createSpy('onBack');
     const component = new OrderDetailComponent({ order: sampleOrder, onBack: backSpy });

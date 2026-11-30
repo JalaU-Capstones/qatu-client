@@ -1,3 +1,5 @@
+import { ProfilesApi } from '../../models/api/ProfilesApi.js';
+import { ratingsService as defaultRatingsService } from '../../services/RatingsService.js';
 import { authStore as realAuthStore } from '../../store/authStore.js';
 import { formatPrice } from '../../utils/formatCurrency.js';
 import { getProductImageUrl } from '../../utils/productImageUrl.js';
@@ -5,6 +7,7 @@ import { ProductDetailViewModel } from '../../viewmodels/pages/ProductDetailView
 import { createImageWithFallback } from '../components/ImageWithFallback.js';
 import { ProductCardView } from '../components/ProductCardView.js';
 import { QuantitySelectorView } from '../components/QuantitySelectorView.js';
+import { RatingsSection } from '../components/RatingsSection.js';
 
 /**
  * Product detail page content view. Mounts INSIDE the persistent
@@ -34,6 +37,8 @@ export class ProductDetailView {
     onAddToCart = null,
     onNavigate = null,
     authStore = realAuthStore,
+    profilesApi = new ProfilesApi(),
+    ratingsService = defaultRatingsService,
   } = {}) {
     this.viewModel = viewModel;
     this.productSlug = productSlug;
@@ -44,7 +49,13 @@ export class ProductDetailView {
     this.onAddToCart = onAddToCart;
     this.onNavigate = onNavigate;
     this.authStore = authStore;
+    this.profilesApi = profilesApi;
+    this.ratingsService = ratingsService;
     this.contactSellerError = '';
+    this.sellerProfile = null;
+    this.sellerProfileError = '';
+    this._sellerProfileRequestId = null;
+    this._ratingsSection = null;
     this.element = null;
     this._unsubscribe = null;
     this._authUnsubscribe = null;
@@ -120,6 +131,8 @@ export class ProductDetailView {
         )
       );
     } else {
+      this._ensureSellerProfile();
+      this._ensureRatingsSection(vm.product);
       container.appendChild(this._renderProductContext());
       container.appendChild(this._renderMain());
       container.appendChild(this._renderTabs());
@@ -646,43 +659,7 @@ export class ProductDetailView {
     }
 
     if (tabId === 'reviews') {
-      const reviews = vm.getReviews();
-      if (reviews.length === 0) {
-        const empty = document.createElement('p');
-        empty.className = 'q-product-detail__reviews-empty';
-        empty.textContent = 'Todavía no hay reseñas para este producto.';
-        return empty;
-      }
-
-      const list = document.createElement('ul');
-      list.className = 'q-product-detail__reviews';
-      reviews.forEach((review) => {
-        const item = document.createElement('li');
-        item.className = 'q-product-detail__review';
-
-        const header = document.createElement('div');
-        header.className = 'q-product-detail__review-header';
-
-        const author = document.createElement('strong');
-        author.textContent = review.author;
-
-        const date = document.createElement('span');
-        date.className = 'q-product-detail__review-date';
-        date.textContent = review.date;
-
-        header.appendChild(author);
-        header.appendChild(date);
-        item.appendChild(header);
-        item.appendChild(this._renderStars(vm.getStarsForRating(review.rating)));
-
-        const comment = document.createElement('p');
-        comment.className = 'q-product-detail__review-comment';
-        comment.textContent = review.comment;
-        item.appendChild(comment);
-
-        list.appendChild(item);
-      });
-      return list;
+      return this._ratingsSection?.render() || document.createElement('div');
     }
 
     const description = document.createElement('p');
@@ -770,10 +747,23 @@ export class ProductDetailView {
 
     const link = document.createElement('a');
     link.className = 'q-btn q-btn--outline q-product-detail__seller-link';
-    link.href = '/products';
+    const username =
+      this.sellerProfile?.username ||
+      product?.seller?.username ||
+      product?.seller_username ||
+      product?.seller?.user_name;
+    link.href = sellerId ? `/stores/@${encodeURIComponent(username || sellerId)}` : '/products';
     link.dataset.route = '';
     link.textContent = 'Ver tienda';
     actions.appendChild(link);
+
+    if (this.sellerProfileError) {
+      const profileError = document.createElement('p');
+      profileError.className = 'q-product-detail__contact-error';
+      profileError.setAttribute('role', 'alert');
+      profileError.textContent = this.sellerProfileError;
+      actions.appendChild(profileError);
+    }
 
     section.appendChild(avatar);
     section.appendChild(info);
@@ -821,9 +811,7 @@ export class ProductDetailView {
     this.viewModel.similarProducts.forEach((product) => {
       const rating = Number(product.average_rating || 0);
       const ratingCount = Number(product.ratings_count) || 0;
-      const ratingLabel = product.average_rating
-        ? `${rating.toFixed(1)} (${ratingCount})`
-        : undefined;
+      const ratingLabel = `${rating.toFixed(1)} (${ratingCount})`;
       const seller = product.seller || product.store;
       const sellerLine =
         (typeof seller === 'string' && seller) ||
@@ -870,6 +858,52 @@ export class ProductDetailView {
     return section;
   }
 
+  _ensureSellerProfile() {
+    const product = this.viewModel.product;
+    const sellerId = product?.seller_id || product?.seller?.id;
+    if (
+      !sellerId ||
+      product?.seller?.username ||
+      product?.seller_username ||
+      this.sellerProfile?.id === sellerId ||
+      this._sellerProfileRequestId === sellerId
+    ) {
+      return;
+    }
+    this._sellerProfileRequestId = sellerId;
+    this.profilesApi
+      .getById(sellerId)
+      .then((response) => {
+        this.sellerProfile = response?.data || null;
+        if (!this.sellerProfile?.username) {
+          this.sellerProfileError = 'No pudimos encontrar el usuario de esta tienda.';
+        }
+        if (this.element) this._renderContent();
+      })
+      .catch((error) => {
+        this.sellerProfileError =
+          error?.status === 404
+            ? 'No encontramos el perfil de esta tienda.'
+            : 'No pudimos cargar el perfil de esta tienda. Inténtalo más tarde.';
+        if (this.element) this._renderContent();
+      });
+  }
+
+  _ensureRatingsSection(product) {
+    if (!product?.id || this._ratingsSection?.targetId === product.id) return;
+    this._ratingsSection = new RatingsSection({
+      targetType: 'product',
+      targetId: product.id,
+      targetName: product.name,
+      averageRating: product.average_rating,
+      ratingsCount: product.ratings_count,
+      ratingsService: this.ratingsService,
+      authStore: this.authStore,
+      heading: 'Reseñas del producto',
+    });
+    void this._ratingsSection.load();
+  }
+
   destroy() {
     if (typeof this._unsubscribe === 'function') {
       this._unsubscribe();
@@ -877,6 +911,8 @@ export class ProductDetailView {
     }
     this._authUnsubscribe?.();
     this._authUnsubscribe = null;
+    this._ratingsSection?.element?.remove();
+    this._ratingsSection = null;
     if (this.element && this.element.parentNode) {
       this.element.parentNode.removeChild(this.element);
     }

@@ -17,13 +17,15 @@ export function renderStoreCard(seller, { onClick = null } = {}) {
   const item = document.createElement('li');
   item.className = 'q-store-card-item';
 
-  const card = document.createElement('article');
+  const card = document.createElement('a');
   card.className = 'q-store-card';
+  card.href = `/stores/@${encodeURIComponent(seller.username)}`;
+  card.dataset.route = '';
   if (typeof onClick === 'function') {
-    card.addEventListener('click', () => onClick(seller));
-  } else {
-    card.setAttribute('aria-disabled', 'true');
-    card.title = 'Perfil de vendedor próximamente';
+    card.addEventListener('click', (event) => {
+      event.preventDefault();
+      onClick(seller);
+    });
   }
 
   const header = document.createElement('div');

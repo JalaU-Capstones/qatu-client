@@ -76,21 +76,14 @@ function getLocaleContext() {
 function createRequestContext(path) {
   const { locale, timeZone } = getLocaleContext();
   const requestUrl = new URL(`${DEFAULT_BASE_URL}${path}`);
-  const isSameOrigin =
-    typeof window !== 'undefined' &&
-    typeof window.location?.origin === 'string' &&
-    requestUrl.origin === window.location.origin;
-
-  const headers = { 'Accept-Language': locale };
-  if (isSameOrigin) {
-    headers['X-Locale'] = locale;
-    headers['X-Timezone'] = timeZone;
-  } else if (!requestUrl.searchParams.has('timezone')) {
-    // Cross-origin custom headers trigger preflight; the API documents this query fallback.
-    requestUrl.searchParams.set('timezone', timeZone);
-  }
-
-  return { url: requestUrl.toString(), headers };
+  return {
+    url: requestUrl.toString(),
+    headers: {
+      'Accept-Language': locale,
+      'X-Locale': locale,
+      'X-Timezone': timeZone,
+    },
+  };
 }
 
 /** Clears the session, emits `qatu:auth-expired` and throws SESSION_EXPIRED. */

@@ -102,6 +102,7 @@ const ROUTES = [
   { name: 'register', path: '/register' },
   { name: 'catalog', path: '/products' },
   { name: 'stores', path: '/stores' },
+  { name: 'seller-store', path: '/stores/@taller_illimani' },
   { name: 'categories', path: '/categories' },
   {
     name: 'admin-categories',
@@ -764,24 +765,46 @@ for (const route of activeRoutes) {
         const requestUrl = url.includes('/v1/') ? new URL(url) : null;
         const pathname = requestUrl?.pathname || '';
 
-        if (
-          ['stores', 'home'].includes(route.name) &&
-          req.method() === 'GET' &&
-          new URL(url).pathname === '/v1/products'
-        ) {
+        if (requestUrl && /^\/v1\/(products|sellers)\/[^/]+\/ratings$/.test(pathname)) {
           return req.respond({
             status: 200,
             contentType: 'application/json',
             headers: corsHeaders,
             body: JSON.stringify({
-              data: SAMPLE_STORE_PRODUCTS,
-              meta: { page: 1, per_page: 100, total: 30, total_pages: 1 },
+              data: [],
+              meta: { page: 1, per_page: 100, total: 0, total_pages: 1 },
             }),
           });
         }
 
         if (
-          ['stores', 'home'].includes(route.name) &&
+          ['stores', 'home', 'seller-store'].includes(route.name) &&
+          req.method() === 'GET' &&
+          new URL(url).pathname === '/v1/products'
+        ) {
+          const products =
+            route.name === 'seller-store'
+              ? SAMPLE_STORE_PRODUCTS.filter((product) => product.seller_id === 'seller-1').map(
+                  (product, index) => ({
+                    ...product,
+                    average_rating: index === 0 ? 4.5 : 3.5,
+                    ratings_count: index + 1,
+                  })
+                )
+              : SAMPLE_STORE_PRODUCTS;
+          return req.respond({
+            status: 200,
+            contentType: 'application/json',
+            headers: corsHeaders,
+            body: JSON.stringify({
+              data: products,
+              meta: { page: 1, per_page: 100, total: products.length, total_pages: 1 },
+            }),
+          });
+        }
+
+        if (
+          ['stores', 'home', 'seller-store', 'product-detail'].includes(route.name) &&
           req.method() === 'GET' &&
           new URL(url).pathname.startsWith('/v1/profiles/')
         ) {
@@ -862,6 +885,26 @@ for (const route of activeRoutes) {
             body: JSON.stringify({
               error: { code: 'UNAUTHORIZED', message: 'No active session.' },
             }),
+          });
+        }
+
+        if (
+          !route.authenticated &&
+          pathname.startsWith('/v1/profiles/') &&
+          req.method() === 'GET'
+        ) {
+          const profileId = pathname.split('/').pop();
+          const profile =
+            SAMPLE_PROFILES[profileId] || SAMPLE_STORES.find((seller) => seller.id === profileId);
+          return req.respond({
+            status: profile ? 200 : 404,
+            contentType: 'application/json',
+            headers: corsHeaders,
+            body: JSON.stringify(
+              profile
+                ? { data: profile, meta: {} }
+                : { error: { code: 'NOT_FOUND', message: 'Profile not found.' } }
+            ),
           });
         }
 
@@ -1492,12 +1535,71 @@ for (const route of activeRoutes) {
                 grid: check('.q-catalog__grid'),
                 footer: check('.q-footer'),
               };
+            case 'stores':
+              return {
+                header: check('.q-header'),
+                storesSection: check('.q-stores'),
+                storeCards: document.querySelectorAll('.q-store-card').length > 0,
+                storeCardsAreLinks: [...document.querySelectorAll('.q-store-card')].every(
+                  (card) => card.tagName === 'A' && card.hasAttribute('data-route')
+                ),
+                noVisitStoreOverlay: !document.body.textContent.includes('Visitar tienda'),
+                footer: check('.q-footer'),
+              };
             case 'categories':
               return {
                 header: check('.q-header'),
                 categoriesPage: check('.q-categories-page'),
                 grid: check('.q-categories-page__grid'),
                 cards: document.querySelectorAll('.q-categories-page__card').length >= 5,
+                footer: check('.q-footer'),
+              };
+            case 'seller-store':
+              return {
+                header: check('.q-header'),
+                store: check('.q-seller-store'),
+                profile: check('.q-seller-store__profile'),
+                title: check('.q-seller-store__title'),
+                ratingSummary: check('.q-seller-store__rating'),
+                productList: check('.q-seller-store__product-list'),
+                catalogGrid: (() => {
+                  const grid = document.querySelector('.q-seller-store__product-list');
+                  if (!grid?.classList.contains('q-catalog__grid')) return false;
+                  const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+                  const expectedColumns =
+                    window.innerWidth <= 479
+                      ? 1
+                      : window.innerWidth <= 767
+                        ? 2
+                        : window.innerWidth <= 1199
+                          ? 3
+                          : 4;
+                  return columns === expectedColumns;
+                })(),
+                productStars: (() => {
+                  const stars = document.querySelector(
+                    '.q-seller-store__product-list .q-product-card-stars'
+                  );
+                  const star = stars?.querySelector('.q-product-card-star');
+                  const filledStar = stars?.querySelector('.q-product-card-star.is-filled');
+                  return Boolean(
+                    stars &&
+                    star &&
+                    filledStar &&
+                    getComputedStyle(stars).gap === '2px' &&
+                    getComputedStyle(star).width === '14px' &&
+                    getComputedStyle(star).height === '14px' &&
+                    getComputedStyle(filledStar).color !== getComputedStyle(stars).color
+                  );
+                })(),
+                ratingSection: check('.q-ratings-section'),
+                backgroundReachesTop: (() => {
+                  const store = document.querySelector('.q-seller-store');
+                  if (!store) return false;
+                  const top = store.getBoundingClientRect().top;
+                  const backgroundTop = Number.parseFloat(getComputedStyle(store, '::before').top);
+                  return top + backgroundTop <= 1;
+                })(),
                 footer: check('.q-footer'),
               };
             case 'admin-categories':

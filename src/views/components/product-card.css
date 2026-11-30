@@ -139,6 +139,36 @@
   font-size: calc(var(--q-text-sm) * 1px);
 }
 
+.q-product-card-rating {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--q-fg-muted);
+  font-family: var(--q-font-sans);
+  font-size: 12px;
+}
+
+.q-product-card-stars {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  color: var(--q-fg-muted);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.q-product-card-star {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+}
+
+.q-product-card-star.is-filled {
+  color: var(--q-color-warning);
+}
+
 .product-card__rating span:nth-child(2) {
   color: var(--q-color-warning);
 }

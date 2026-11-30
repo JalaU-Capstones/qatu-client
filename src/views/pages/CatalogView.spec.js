@@ -526,7 +526,7 @@ describe('CatalogView', () => {
     view.destroy();
   });
 
-  it('uses the product category as subtitle when no seller name is available and omits empty ratings', () => {
+  it('uses the product category as subtitle and displays zero rating totals when unrated', () => {
     mockViewModel.categories = [{ id: 'cat-textiles', name: 'Textiles', slug: 'textiles' }];
     mockViewModel.products = [
       {
@@ -542,7 +542,7 @@ describe('CatalogView', () => {
 
     const card = container.querySelector('.q-product-card');
     expect(card.querySelector('.q-product-card-seller').textContent).toBe('Textiles');
-    expect(card.querySelector('.q-product-card-rating')).toBeNull();
+    expect(card.querySelector('.q-product-card-rating-value').textContent).toBe('0.0 (0)');
 
     view.destroy();
   });
@@ -1531,7 +1531,7 @@ describe('CatalogView', () => {
           '/products/manta'
         );
         expect(cards[0].querySelector('.q-product-card-price').textContent).toBe('US$ 40.00');
-        expect(cards[1].querySelector('.q-product-card-rating')).toBeNull();
+        expect(cards[1].querySelector('.q-product-card-rating-value').textContent).toBe('0.0 (0)');
         expect(cards[1].querySelector('.q-product-card-title-link').getAttribute('href')).toBe(
           '/products/r2'
         );
