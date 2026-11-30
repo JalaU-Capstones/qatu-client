@@ -1,4 +1,4 @@
-.PHONY: help install network up-dev up-prod down logs build clean dev test lint format format-check tokens e2e e2e-prod matrix matrix-prod publish-check tag tag-push
+.PHONY: help install network up-dev up-prod down logs build build-app clean dev test test-coverage test-matrix lint format format-check quality check tokens e2e e2e-prod matrix matrix-prod publish-check tag tag-push
 
 help:
 	@echo "Usage: make <target>"
@@ -10,15 +10,20 @@ help:
 	@echo "  down      Stop and remove containers"
 	@echo "  logs      Follow client logs"
 	@echo "  build     Build the prod image"
+	@echo "  build-app Run the Vite production build"
 	@echo "  clean     Down + remove volumes + local images"
 	@echo ""
 	@echo "Local:"
 	@echo "  install   pnpm install --frozen-lockfile"
 	@echo "  dev       Start Vite dev server (host, no Docker)"
 	@echo "  test      Run Jasmine specs"
-	@echo "  lint      Run ESLint"
+	@echo "  test-coverage  Run Jasmine specs and generate coverage"
+	@echo "  test-matrix   Run visual route/theme/viewport matrix"
+	@echo "  lint      Run ESLint and format check"
 	@echo "  format    Run Prettier write"
 	@echo "  format-check  Verify Prettier formatting"
+	@echo "  quality   Run lint and format checks"
+	@echo "  check     Run quality checks and Jasmine specs"
 	@echo "  tokens    Regenerate design tokens"
 	@echo ""
 	@echo "Publish:"
@@ -54,6 +59,9 @@ logs:
 build: network
 	docker compose -f docker-compose.yml -f docker-compose.prod.yml build
 
+build-app:
+	pnpm run build
+
 clean: down
 	docker image rm qatu-client:dev qatu-client:prod qatu-client:latest 2>/dev/null || true
 
@@ -73,6 +81,13 @@ format:
 format-check:
 	pnpm format:check
 
+quality: lint format-check
+
+check: quality test
+
+test-coverage:
+	pnpm run test:coverage
+
 tokens:
 	pnpm tokens:build
 
@@ -82,8 +97,7 @@ publish-check:                 # Sanity check registry paths before tagging
 	@echo "GHCR path in workflow:"
 	@grep -E 'ghcr\.io/[a-zA-Z0-9-]+/qatu-client' .github/workflows/publish-image.yml | head -3
 	@echo ""
-	@echo "GitLab CI uses \$$CI_REGISTRY_IMAGE (auto-resolves). Correct path:"
-	@echo "  registry.gitlab.com/jala-university1/cohort-5/es.cssd-245.ga.t2.26.m2/sd/group-b/grupo-2/client"
+	@echo "GitLab CI image path is supplied at runtime through CI_REGISTRY_IMAGE:"
 	@grep -n 'CI_REGISTRY_IMAGE' .gitlab-ci.yml | head -3
 
 tag:                           # Create annotated v0.1.0 tag (do NOT push from here)
@@ -115,3 +129,5 @@ matrix:                        ## Visual regression matrix against dev container
 matrix-prod:                   ## Visual regression matrix against prod container (:8080)
 	@./scripts/preflight-e2e.sh prod-matrix
 	MATRIX_BASE_URL=http://localhost:8080 pnpm test:matrix
+
+test-matrix: matrix

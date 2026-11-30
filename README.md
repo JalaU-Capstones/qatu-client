@@ -6,16 +6,20 @@ Frontend client for the Qatu Marketplace, a digital marketplace for buyers and s
 
 ## Tech Stack
 
-| Component     | Technology                               | ADR     |
-| ------------- | ---------------------------------------- | ------- |
-| Language      | HTML5, CSS3, Vanilla JavaScript (ES2022) | —       |
-| Build Tool    | Vite                                     | ADR-007 |
-| Architecture  | MVVM                                     | —       |
-| CSS Framework | Bulma CSS                                | ADR-008 |
-| Testing       | Jasmine                                  | ADR-006 |
-| HTTP Client   | Fetch API                                | —       |
-| Linting       | ESLint                                   | —       |
-| Formatting    | Prettier                                 | —       |
+| Component          | Technology                                                    | ADR              |
+| ------------------ | ------------------------------------------------------------- | ---------------- |
+| Language           | HTML5, CSS3, Vanilla JavaScript (ES2022)                      | —                |
+| Architecture       | MVVM across models, services, store, viewmodels, views, utils | —                |
+| Authentication     | Supabase Auth with backend-issued HttpOnly cookie sessions    | ADR-003, ADR-012 |
+| Locale and time    | UTC timestamps, profile/browser locale, IANA time zone        | ADR-030          |
+| Build tool         | Vite                                                          | ADR-007          |
+| CSS framework      | Bulma CSS                                                     | ADR-008          |
+| Design tokens      | DTCG JSON, generated CSS via Style Dictionary                 | —                |
+| Unit testing       | Jasmine browser runner                                        | ADR-006          |
+| Browser automation | Puppeteer                                                     | —                |
+| HTTP client        | Fetch API                                                     | —                |
+| Linting            | ESLint                                                        | —                |
+| Formatting         | Prettier                                                      | —                |
 
 ## Prerequisites
 
@@ -49,10 +53,10 @@ The frontend uses **HttpOnly cookies** for the session (ADR-012). There is **no 
 
 The cookies use `SameSite=Strict`. This requires the frontend and API to share the **same site** (eTLD+1):
 
-- ✅ `qatu.com` (FE) + `api.qatu.com` (BE)
-- ✅ `qatu.app` (FE) + `qatu.app/api` (BE, reverse proxy)
-- ✅ `localhost:5173` + `localhost:3000`
-- ❌ `qatu.vercel.app` + `qatu-api.onrender.com` (different sites → cookies dropped)
+- Supported: `qatu.com` (FE) + `api.qatu.com` (BE)
+- Supported: `qatu.app` (FE) + `qatu.app/api` (BE, reverse proxy)
+- Supported: `localhost:5173` + `localhost:3000`
+- Not supported: `qatu.vercel.app` + `qatu-api.onrender.com` (different sites; cookies are dropped)
 
 If a cross-site deployment is required, change `sameSite` to `'none'` in the backend `cookieHelper.js` (HTTPS only). The CSRF defense via double-submit already covers that case.
 

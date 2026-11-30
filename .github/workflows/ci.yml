@@ -173,24 +173,42 @@ jobs:
       - name: Build
         run: pnpm run build
 
-      - name: Start preview server
-        run: pnpm run preview -- --host 127.0.0.1 --port 4173 > /tmp/qatu-preview.log 2>&1 &
-
-      - name: Wait for preview server
+      - name: Start preview and run visual matrix
+        env:
+          MATRIX_BASE_URL: http://127.0.0.1:4173
+          MATRIX_SKIP_AUTH_ROUTES: '1'
         run: |
+          set -euo pipefail
+          log_file="$RUNNER_TEMP/qatu-preview.log"
+          pnpm run preview -- --host 127.0.0.1 --port 4173 --strictPort >"$log_file" 2>&1 &
+          preview_pid=$!
+
+          cleanup() {
+            if kill -0 "$preview_pid" 2>/dev/null; then
+              kill "$preview_pid"
+              wait "$preview_pid" || true
+            fi
+          }
+          trap cleanup EXIT
+
+          ready=0
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
-              exit 0
+            if curl --fail --silent --max-time 2 "$MATRIX_BASE_URL/" >/dev/null; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$preview_pid" 2>/dev/null; then
+              break
             fi
             sleep 1
           done
-          cat /tmp/qatu-preview.log
-          exit 1
 
-      - name: Run visual matrix (skip authenticated routes)
-        run: MATRIX_BASE_URL=http://127.0.0.1:4173 pnpm run test:matrix
-        env:
-          MATRIX_SKIP_AUTH_ROUTES: '1'
+          if [ "$ready" -ne 1 ]; then
+            cat "$log_file"
+            exit 1
+          fi
+
+          pnpm run test:matrix
 
   # ── Stage 6: sonarqube-check + sonarqube-quality-gate ───────────────────────
   sonarqube:
