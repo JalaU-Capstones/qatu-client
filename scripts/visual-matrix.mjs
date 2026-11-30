@@ -882,6 +882,7 @@ for (const route of activeRoutes) {
             url.includes('/v1/admin/seller-applications') ||
             url.includes('/v1/seller-applications') ||
             url.includes('/v1/seller/products') ||
+            pathname === '/v1/products' ||
             url.includes('/v1/products/') ||
             url.includes('/v1/categories') ||
             url.includes('/v1/admin/categories') ||
@@ -974,6 +975,20 @@ for (const route of activeRoutes) {
           } else if (url.includes('/v1/profiles/')) {
             const profileId = new URL(url).pathname.split('/').pop();
             body = { data: SAMPLE_PROFILES[profileId] || sampleProfile, meta: {} };
+          } else if (pathname === '/v1/products' && req.method() === 'GET') {
+            const query = requestUrl.searchParams;
+            const page = Math.max(1, Number(query.get('page')) || 1);
+            const limit = Math.max(1, Number(query.get('limit')) || 20);
+            const start = (page - 1) * limit;
+            body = {
+              data: SAMPLE_CATALOG_PRODUCTS.slice(start, start + limit),
+              meta: {
+                page,
+                per_page: limit,
+                total: SAMPLE_CATALOG_PRODUCTS.length,
+                total_pages: Math.ceil(SAMPLE_CATALOG_PRODUCTS.length / limit),
+              },
+            };
           } else if (url.includes('/v1/products/') && url.includes('/images')) {
             body = {
               data: [
@@ -1076,6 +1091,7 @@ for (const route of activeRoutes) {
           roles,
           ordersData,
           cartItems,
+          catalogProductsData,
           sellerProductsData,
           categoriesData,
           editProductData,
@@ -1133,6 +1149,7 @@ for (const route of activeRoutes) {
                   url.includes('/v1/conversations') ||
                   url.includes('/v1/cart') ||
                   url.includes('/v1/seller/products') ||
+                  url.includes('/v1/products?') ||
                   url.includes('/v1/products/') ||
                   url.includes('/v1/categories') ||
                   url.includes('/v1/orders') ||
@@ -1217,6 +1234,20 @@ for (const route of activeRoutes) {
                     body = {
                       data: profilesData[profileId] || profile,
                       meta: {},
+                    };
+                  } else if (url.includes('/v1/products?')) {
+                    const query = new URL(url, window.location.origin).searchParams;
+                    const page = Math.max(1, Number(query.get('page')) || 1);
+                    const limit = Math.max(1, Number(query.get('limit')) || 20);
+                    const start = (page - 1) * limit;
+                    body = {
+                      data: catalogProductsData.slice(start, start + limit),
+                      meta: {
+                        page,
+                        per_page: limit,
+                        total: catalogProductsData.length,
+                        total_pages: Math.ceil(catalogProductsData.length / limit),
+                      },
                     };
                   } else if (url.includes('/v1/products/') && url.includes('/images')) {
                     body = {
@@ -1321,6 +1352,7 @@ for (const route of activeRoutes) {
         sessionRoles,
         sessionOrders,
         sessionCartItems,
+        SAMPLE_CATALOG_PRODUCTS,
         sessionSellerProducts,
         SAMPLE_CATEGORIES,
         SELLER_PRODUCT_TEMPLATES[0],
@@ -1887,6 +1919,7 @@ for (const route of activeRoutes) {
             () => document.querySelector('.q-quantity-selector__input')?.value === '2',
             { timeout: 5000 }
           );
+          await new Promise((resolve) => setTimeout(resolve, 150));
           const increasedTotals = await page.evaluate(() => ({
             subtotal: document.querySelector('.q-cart__summary-rows .q-cart__summary-value')
               ?.textContent,
@@ -1906,6 +1939,7 @@ for (const route of activeRoutes) {
           await page.waitForFunction(() => document.querySelectorAll('.q-cart-item').length === 2, {
             timeout: 5000,
           });
+          await new Promise((resolve) => setTimeout(resolve, 150));
           const removedTotals = await page.evaluate(() => ({
             subtotal: document.querySelector('.q-cart__summary-rows .q-cart__summary-value')
               ?.textContent,
@@ -1925,14 +1959,22 @@ for (const route of activeRoutes) {
           await page.waitForFunction(() => window.location.pathname === '/checkout', {
             timeout: 5000,
           });
+          await page.waitForSelector('.q-checkout', { timeout: 5000 });
+          await new Promise((resolve) => setTimeout(resolve, 150));
           await page.goBack();
           await page.waitForSelector('.q-cart__clear', { timeout: 5000 });
           await page.locator('.q-cart__clear').click();
           await page.waitForSelector('.q-cart__empty', { timeout: 5000 });
+          await new Promise((resolve) => setTimeout(resolve, 150));
           await page.locator('.q-cart__empty .q-cart__continue').click();
           await page.waitForFunction(() => window.location.pathname === '/products', {
             timeout: 5000,
           });
+          await page.waitForFunction(
+            () => document.querySelectorAll('.q-catalog__grid .q-product-card').length > 0,
+            { timeout: 5000 }
+          );
+          await new Promise((resolve) => setTimeout(resolve, 150));
         } else if (route.name === 'seller-product-new') {
           await page.locator('input[name="name"]').fill('Producto de matriz');
           await page.locator('input[name="price"]').fill('24.99');
