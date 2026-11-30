@@ -819,6 +819,28 @@ describe('HeaderView', () => {
     });
   });
 
+  describe('admin logs link', () => {
+    it('is shown only for an admin, links to /admin/logs, and triggers navigation', () => {
+      const onAdminAuditLogsClick = jasmine.createSpy('onAdminAuditLogsClick');
+      viewModel.onAdminAuditLogsClick = onAdminAuditLogsClick;
+      viewModel.setUser({ username: 'ada' });
+      const el = view.render();
+      expect(el.querySelector('.q-header-admin-logs-btn')).toBeNull();
+
+      viewModel.setIsAdmin(true);
+      const link = el.querySelector('.q-header-admin-logs-btn');
+      expect(link).not.toBeNull();
+      expect(link.textContent).toBe('Logs');
+      expect(link.getAttribute('href')).toBe('/admin/logs');
+      expect(link.querySelector('svg')).not.toBeNull();
+      link.click();
+      expect(onAdminAuditLogsClick).toHaveBeenCalledTimes(1);
+
+      viewModel.setIsAdmin(false);
+      expect(el.querySelector('.q-header-admin-logs-btn')).toBeNull();
+    });
+  });
+
   describe('admin categories link (US-19)', () => {
     it('is shown only for an admin and points at /admin/categories', () => {
       viewModel.setUser({ username: 'ada' });
@@ -855,6 +877,7 @@ describe('HeaderView', () => {
   describe('role-based marketplace actions', () => {
     const adminOnlyItems = [
       '.q-header-admin-reports-btn',
+      '.q-header-admin-logs-btn',
       '.q-header-admin-applications-btn',
       '.q-header-admin-categories-btn',
     ];
@@ -893,6 +916,7 @@ describe('HeaderView', () => {
         'Mi Perfil',
         'Mensajes',
         'Reportes',
+        'Logs',
         'Solicitudes de vendedores',
         'Categorías',
         'separator',

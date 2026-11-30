@@ -150,6 +150,7 @@ const ROUTES = [
     authenticated: true,
     roles: ['admin'],
   },
+  { name: 'admin-logs', path: '/admin/logs', authenticated: true, roles: ['admin'] },
   { name: 'reports', path: '/reports', authenticated: true, roles: ['admin'] },
 ];
 
@@ -229,6 +230,55 @@ const ADMIN_SELLER_APPLICATIONS = [
     rejection_reason: 'Completa la información comercial.',
   },
 ];
+
+const ADMIN_AUDIT_LOGS = [
+  {
+    id: 'matrix-log-success',
+    actor_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    event_type: 'business.state',
+    action: 'order.status.changed',
+    entity_type: 'order',
+    entity_id: '9449d950-d514-44da-a50f-132da5160001',
+    outcome: 'success',
+    changes: { before: { status: 'pending' }, after: { status: 'confirmed' } },
+    created_at: '2026-11-18T12:00:00.000Z',
+  },
+  {
+    id: 'matrix-log-failure',
+    actor_id: null,
+    event_type: 'security.authentication',
+    action: 'authentication.failed',
+    entity_type: 'user',
+    entity_id: null,
+    outcome: 'failure',
+    changes: {},
+    created_at: '2026-11-18T11:00:00.000Z',
+  },
+  {
+    id: 'matrix-log-denied',
+    actor_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    event_type: 'security.authorization',
+    action: 'authorization.denied',
+    entity_type: 'category',
+    entity_id: 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    outcome: 'denied',
+    changes: { reason: 'insufficient_role' },
+    created_at: '2026-11-18T10:00:00.000Z',
+  },
+];
+
+function adminAuditLogsBody(url) {
+  const parsedUrl = new URL(url, BASE);
+  return {
+    data: ADMIN_AUDIT_LOGS,
+    meta: {
+      page: Number(parsedUrl.searchParams.get('page')) || 1,
+      per_page: Number(parsedUrl.searchParams.get('per_page')) || 20,
+      total: 23,
+      total_pages: 2,
+    },
+  };
+}
 
 /** Orders returned for `GET /v1/orders?view=seller` (long names exercise the mobile layout). */
 const SELLER_SAMPLE_ORDERS = [
@@ -887,6 +937,7 @@ for (const route of activeRoutes) {
             url.includes('/v1/categories') ||
             url.includes('/v1/admin/categories') ||
             url.includes('/v1/admin/reports') ||
+            url.includes('/v1/admin/audit-logs') ||
             url.includes('/v1/notifications'))
         ) {
           if (req.method() === 'OPTIONS') {
@@ -1059,6 +1110,8 @@ for (const route of activeRoutes) {
             }
           } else if (url.includes('/v1/admin/reports')) {
             body = adminReportBody(url);
+          } else if (url.includes('/v1/admin/audit-logs')) {
+            body = adminAuditLogsBody(url);
           } else if (url.includes('/v1/notifications/unread-count')) {
             body = { data: { unread_count: 0 }, meta: {} };
           } else if (url.includes('/v1/notifications')) {
@@ -1097,6 +1150,7 @@ for (const route of activeRoutes) {
           editProductData,
           reportData,
           sellerApplicationsData,
+          auditLogsData,
           conversationsData,
           messagesData,
           profilesData
@@ -1156,7 +1210,8 @@ for (const route of activeRoutes) {
                   url.includes('/v1/orders') ||
                   url.includes('/v1/admin/seller-applications') ||
                   url.includes('/v1/seller-applications') ||
-                  url.includes('/v1/admin/reports')
+                  url.includes('/v1/admin/reports') ||
+                  url.includes('/v1/admin/audit-logs')
                 ) {
                   let body;
                   if (url.includes('/v1/auth/me')) {
@@ -1329,6 +1384,18 @@ for (const route of activeRoutes) {
                     };
                   } else if (url.includes('/v1/admin/reports')) {
                     body = getReportBody(url);
+                  } else if (url.includes('/v1/admin/audit-logs')) {
+                    body = {
+                      data: auditLogsData,
+                      meta: {
+                        page:
+                          Number(new URL(url, window.location.origin).searchParams.get('page')) ||
+                          1,
+                        per_page: 20,
+                        total: 23,
+                        total_pages: 2,
+                      },
+                    };
                   } else {
                     body = {
                       data: profile,
@@ -1359,6 +1426,7 @@ for (const route of activeRoutes) {
         SELLER_PRODUCT_TEMPLATES[0],
         ADMIN_REPORTS,
         ADMIN_SELLER_APPLICATIONS,
+        ADMIN_AUDIT_LOGS,
         SAMPLE_CONVERSATIONS,
         SAMPLE_MESSAGES,
         SAMPLE_PROFILES
@@ -1715,6 +1783,86 @@ for (const route of activeRoutes) {
                     wrap.scrollWidth > wrap.clientWidth
                   );
                 })(),
+                themeAdaptedTable: (() => {
+                  const panel = document.querySelector('.q-admin-audit-logs-filters-panel');
+                  const input = document.querySelector('.q-admin-audit-logs-input');
+                  const table = document.querySelector('.q-admin-audit-logs-table');
+                  const stripedRow = table?.querySelector(
+                    'tbody tr.q-admin-audit-logs-row:nth-of-type(3)'
+                  );
+                  if (!panel || !input || !table || !stripedRow) return false;
+                  return (
+                    getComputedStyle(panel).backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+                    getComputedStyle(input).color !== 'rgba(0, 0, 0, 0)' &&
+                    getComputedStyle(stripedRow).backgroundColor !==
+                      getComputedStyle(table.querySelector('tbody tr.q-admin-audit-logs-row'))
+                        .backgroundColor
+                  );
+                })(),
+                footer: check('.q-footer'),
+              };
+            case 'admin-logs':
+              return {
+                header: check('.q-header'),
+                logsPage: check('.q-admin-audit-logs-page'),
+                logsNavigation: check('.q-header-admin-logs-btn[href="/admin/logs"]'),
+                title:
+                  document.querySelector('.q-admin-audit-logs-title')?.textContent ===
+                  'Logs de auditoría',
+                filters: document.querySelectorAll('.q-admin-audit-logs-field').length === 7,
+                summary: document.querySelectorAll('.q-admin-audit-logs-card').length === 4,
+                chart: check('.q-admin-audit-logs-chart__bar'),
+                table: check('.q-admin-audit-logs-table'),
+                records: document.querySelectorAll('.q-admin-audit-logs-row').length === 3,
+                pagination: check('.q-admin-audit-logs-pagination'),
+                statusBar: check('.q-admin-audit-logs-statusbar'),
+                pageBackgroundCoversTop: (() => {
+                  const page = document.querySelector('.q-admin-audit-logs-page');
+                  const app = document.querySelector('.q-app');
+                  return Boolean(
+                    page &&
+                    app &&
+                    page.getBoundingClientRect().top <= 1 &&
+                    getComputedStyle(app).backgroundImage !== 'none'
+                  );
+                })(),
+                filterLayout: (() => {
+                  const fields = document.querySelector('.q-admin-audit-logs-filter-fields');
+                  if (!fields) return false;
+                  if (window.innerWidth > 767) return true;
+                  return (
+                    getComputedStyle(fields).overflowX === 'auto' &&
+                    getComputedStyle(fields).flexWrap === 'nowrap'
+                  );
+                })(),
+                mobileEssentialColumns: (() => {
+                  if (window.innerWidth > 767) return true;
+                  const required = ['timestamp', 'action', 'entity-type', 'outcome'];
+                  const hidden = ['actor', 'event', 'entity-id', 'id'];
+                  return (
+                    required.every((column) => {
+                      const cell = document.querySelector(
+                        `.q-admin-audit-logs-table td[data-column="${column}"]`
+                      );
+                      return cell && getComputedStyle(cell).display !== 'none';
+                    }) &&
+                    hidden.every((column) => {
+                      const cell = document.querySelector(
+                        `.q-admin-audit-logs-table td[data-column="${column}"]`
+                      );
+                      return cell && getComputedStyle(cell).display === 'none';
+                    })
+                  );
+                })(),
+                tabletTableScroll: (() => {
+                  if (window.innerWidth < 768 || window.innerWidth >= 1024) return true;
+                  const wrap = document.querySelector('.q-admin-audit-logs-table-wrap');
+                  return (
+                    wrap &&
+                    getComputedStyle(wrap).overflowX === 'auto' &&
+                    wrap.scrollWidth > wrap.clientWidth
+                  );
+                })(),
                 footer: check('.q-footer'),
               };
             case 'profile':
@@ -1886,6 +2034,18 @@ for (const route of activeRoutes) {
           } else if (!Number.isFinite(background.headerZIndex) || background.headerZIndex <= 0) {
             combo.errors.push('HEADER_NOT_OVER_BACKGROUND: fixed header stacking order is invalid');
           }
+        }
+
+        if (route.name === 'admin-logs') {
+          await page.$eval('.q-admin-audit-logs-expand', (button) => button.click());
+          const expandedDetails = await page.$eval('.q-admin-audit-logs-details-row', (row) => ({
+            visible: !row.hidden,
+            text: row.textContent,
+          }));
+          if (!expandedDetails.visible || !expandedDetails.text.includes('confirmed')) {
+            combo.errors.push('AUDIT_LOG_DETAILS: expandable changes are not displayed');
+          }
+          await page.$eval('.q-admin-audit-logs-expand', (button) => button.click());
         }
 
         // ── Validation 3: failed images must not expose their alt text

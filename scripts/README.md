@@ -146,7 +146,7 @@ The script uses Puppeteer's downloaded Chrome when it is available. If it is not
 
 ### Routes and coverage
 
-The default set has 25 routes. Each selected route runs with two themes (`light`, `dark`) and three viewport profiles (`desktop`, `tablet`, `mobile`), for six combinations per route and 150 combinations in the full matrix.
+The default set has 26 routes. Each selected route runs with two themes (`light`, `dark`) and three viewport profiles (`desktop`, `tablet`, `mobile`), for six combinations per route and 156 combinations in the full matrix.
 
 | Route name            | Path                                          | Session |
 | --------------------- | --------------------------------------------- | ------- |
@@ -174,9 +174,12 @@ The default set has 25 routes. Each selected route runs with two themes (`light`
 | `seller-product-edit` | `/seller/products/p-draft-with-img/edit`      | Seller  |
 | `admin-reports`       | `/admin/reports`                              | Admin   |
 | `seller-applications` | `/admin/seller-applications`                  | Admin   |
+| `admin-logs`          | `/admin/logs`                                 | Admin   |
 | `reports`             | `/reports`                                    | Admin   |
 
 Authenticated routes get a browser session and fixture responses for the APIs the matrix exercises. Routes are filtered by their names, not URL paths. `MATRIX_SKIP_AUTH_ROUTES=1` omits all routes marked authenticated; it does not bypass API requests made by public routes.
+
+The `admin-logs` route also verifies its filter controls, audit summary, fixture-backed records, expandable change details, background coverage, and responsive filter/table behavior. Unit specs cover query filters, invalid date ranges, pagination, empty/error states, and admin-only access; shared route authorization and global no-overflow/theme checks remain covered once by the existing guards and visual matrix rather than duplicated for every admin page.
 
 ### Validation and output
 
