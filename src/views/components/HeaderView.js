@@ -18,6 +18,7 @@ const DROPDOWN_ICONS = {
     '<path d="M10 17l5-5-5-5M15 12H3"></path><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"></path>',
   categories:
     '<rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect>',
+  logs: '<path d="M4 5h16M4 12h16M4 19h16"></path><circle cx="7" cy="5" r="1"></circle><circle cx="7" cy="12" r="1"></circle><circle cx="7" cy="19" r="1"></circle>',
 };
 
 /**
@@ -409,6 +410,20 @@ export class HeaderView {
     return link;
   }
 
+  _createAdminAuditLogsLink() {
+    const link = document.createElement('a');
+    link.className = 'q-header-dropdown-item q-header-admin-logs-btn';
+    link.href = '/admin/logs';
+    link.dataset.route = '';
+    this._setDropdownItemContent(link, 'Logs', 'logs');
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.viewModel.triggerAdminAuditLogs();
+    });
+    return link;
+  }
+
   _createAdminSellerApplicationsLink() {
     const link = document.createElement('a');
     link.className = 'q-header-dropdown-item q-header-admin-applications-btn';
@@ -471,6 +486,7 @@ export class HeaderView {
     const existingProducts = dropdown.querySelector('.q-header-seller-products-btn');
     const existingSellerOrders = dropdown.querySelector('.q-header-seller-orders-btn');
     const existingAdminReports = dropdown.querySelector('.q-header-admin-reports-btn');
+    const existingAdminLogs = dropdown.querySelector('.q-header-admin-logs-btn');
     const existingAdminApps = dropdown.querySelector('.q-header-admin-applications-btn');
     const existingAdminCategories = dropdown.querySelector('.q-header-admin-categories-btn');
     const conversations = dropdown.querySelector('.q-header-conversations-btn');
@@ -509,6 +525,12 @@ export class HeaderView {
           existingAdminApps || existingAdminCategories || separator || logoutBtn
         );
       }
+      if (!existingAdminLogs) {
+        dropdown.insertBefore(
+          this._createAdminAuditLogsLink(),
+          existingAdminApps || existingAdminCategories || separator || logoutBtn
+        );
+      }
       if (!existingAdminApps) {
         dropdown.insertBefore(
           this._createAdminSellerApplicationsLink(),
@@ -520,6 +542,7 @@ export class HeaderView {
       }
     } else {
       if (existingAdminReports) existingAdminReports.remove();
+      if (existingAdminLogs) existingAdminLogs.remove();
       if (existingAdminApps) existingAdminApps.remove();
       if (existingAdminCategories) existingAdminCategories.remove();
     }
@@ -656,6 +679,7 @@ export class HeaderView {
 
     if (isAdmin) {
       dropdown.appendChild(this._createAdminReportsLink());
+      dropdown.appendChild(this._createAdminAuditLogsLink());
       dropdown.appendChild(this._createAdminSellerApplicationsLink());
       dropdown.appendChild(this._createAdminCategoriesLink());
     }

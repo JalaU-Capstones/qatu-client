@@ -25,6 +25,7 @@ import './views/pages/seller-product-form.css';
 import './views/pages/seller-apply.css';
 import './views/pages/admin-reports.css';
 import './views/pages/admin-seller-applications.css';
+import './views/pages/admin-audit-logs.css';
 import './views/pages/profile.css';
 import './views/pages/about.css';
 import './views/components/product-card.css';
@@ -66,6 +67,7 @@ import { FooterView } from './views/components/FooterView.js';
 import { HeaderView } from './views/components/HeaderView.js';
 import { NotificationBellView } from './views/components/NotificationBellView.js';
 import { AboutView } from './views/pages/AboutView.js';
+import { AdminAuditLogsPageView } from './views/pages/AdminAuditLogsPageView.js';
 import { AdminCategoriesPageView } from './views/pages/AdminCategoriesPageView.js';
 import { AdminReportsPageView } from './views/pages/AdminReportsPageView.js';
 import { AdminSellerApplicationsPageView } from './views/pages/AdminSellerApplicationsPageView.js';
@@ -575,6 +577,32 @@ if (app) {
     currentPageView.mount(mainEl);
   };
 
+  const renderAdminAuditLogs = async () => {
+    clearCurrentView();
+    await sessionReady;
+    if (currentPageView || router.currentPath !== '/admin/logs') return;
+
+    const access = getAdminRouteAccess(authStore);
+    if (access === 'login') {
+      authRedirectStore.setReturnTo('/admin/logs');
+      router.navigate('/login', { replace: true });
+      return;
+    }
+
+    currentPageView = new AdminAuditLogsPageView({
+      onNavigate: (path) => router.navigate(path),
+    });
+
+    if (access === 'forbidden') {
+      currentPageView.render();
+      mainEl.appendChild(currentPageView.element);
+      currentPageView._renderForbidden();
+      return;
+    }
+
+    currentPageView.mount(mainEl);
+  };
+
   const renderAdminCategories = async () => {
     clearCurrentView();
     await sessionReady;
@@ -675,6 +703,7 @@ if (app) {
   router.addRoute('/admin/reports', () => renderAdminReports());
   router.addRoute('/reports', () => renderAdminReports());
   router.addRoute('/admin/seller-applications', () => renderAdminSellerApplications());
+  router.addRoute('/admin/logs', () => renderAdminAuditLogs());
   router.addRoute('/admin/categories', () => renderAdminCategories());
 
   router.addRoute('/auth/callback', () => {
@@ -707,6 +736,7 @@ if (app) {
     router.navigate('/products?category=' + encodeURIComponent(categoryId));
   header.viewModel.onSellerApplyClick = () => router.navigate('/seller/apply');
   header.viewModel.onAdminReportsClick = () => router.navigate('/admin/reports');
+  header.viewModel.onAdminAuditLogsClick = () => router.navigate('/admin/logs');
   header.viewModel.onAdminCategoriesClick = () => router.navigate('/admin/categories');
   header.viewModel.onAdminSellerApplicationsClick = () =>
     router.navigate('/admin/seller-applications');
