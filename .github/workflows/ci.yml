@@ -232,6 +232,24 @@ jobs:
 
           pnpm run test:matrix
 
+      - name: Archive visual matrix screenshots
+        if: always()
+        run: |
+          if find /tmp/qatu-matrix -maxdepth 1 -type f -name '*.png' -print -quit | grep -q .; then
+            zip -j -q "$RUNNER_TEMP/qatu-matrix-screenshots.zip" /tmp/qatu-matrix/*.png
+          else
+            echo "No visual matrix screenshots were captured."
+          fi
+
+      - name: Upload visual matrix screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-matrix-screenshots
+          path: ${{ runner.temp }}/qatu-matrix-screenshots.zip
+          if-no-files-found: warn
+          retention-days: 7
+
   # ── Stage 6: sonarqube-check + sonarqube-quality-gate ───────────────────────
   sonarqube:
     name: SonarQube Analysis

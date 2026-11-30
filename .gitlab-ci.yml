@@ -5,6 +5,7 @@ stages:
   - build
   - test
   - coverage
+  - visual-matrix
   - sonarqube-check
   - sonarqube-quality-gate
   - build-image
@@ -57,6 +58,68 @@ coverage:
     paths:
       - coverage/lcov.info
     expire_in: 1 hour
+
+visual-matrix:
+  stage: visual-matrix
+  variables:
+    VITE_COVERAGE: 'false'
+    VITE_SUPABASE_URL: 'http://127.0.0.1:54321'
+    VITE_SUPABASE_ANON_KEY: 'ci-visual-matrix-placeholder'
+    MATRIX_BASE_URL: 'http://127.0.0.1:4173'
+    PUPPETEER_EXECUTABLE_PATH: '/usr/bin/chromium'
+  script:
+    - apt-get update && apt-get install -y --no-install-recommends chromium zip
+    - pnpm run build
+    - |
+      set -euo pipefail
+      log_file="$CI_PROJECT_DIR/qatu-preview.log"
+      archive_file="$CI_PROJECT_DIR/qatu-matrix-screenshots.zip"
+      pnpm run preview >"$log_file" 2>&1 &
+      preview_pid=$!
+
+      cleanup_preview() {
+        exit_code=$?
+        trap - EXIT INT TERM
+        if kill -0 "$preview_pid" 2>/dev/null; then
+          kill "$preview_pid" 2>/dev/null || true
+          wait "$preview_pid" 2>/dev/null || true
+        fi
+        if find /tmp/qatu-matrix -maxdepth 1 -type f -name '*.png' -print -quit | grep -q .; then
+          find /tmp/qatu-matrix -maxdepth 1 -type f -name '*.png' -print | zip -j -q "$archive_file" -@
+        fi
+        if [ "$exit_code" -ne 0 ] && [ -f "$log_file" ]; then
+          echo "Preview server diagnostics:"
+          cat "$log_file"
+        fi
+        exit "$exit_code"
+      }
+      trap cleanup_preview EXIT
+      trap 'exit 130' INT
+      trap 'exit 143' TERM
+
+      ready=0
+      for attempt in $(seq 1 60); do
+        if curl --fail --silent --max-time 2 "$MATRIX_BASE_URL/" >/dev/null; then
+          ready=1
+          break
+        fi
+        if ! kill -0 "$preview_pid" 2>/dev/null; then
+          break
+        fi
+        sleep 1
+      done
+
+      if [ "$ready" -ne 1 ]; then
+        echo "Vite preview did not become ready at $MATRIX_BASE_URL within 60 seconds."
+        exit 1
+      fi
+
+      pnpm run test:matrix
+  artifacts:
+    when: always
+    paths:
+      - qatu-matrix-screenshots.zip
+    expire_in: 1 week
 
 sonarqube-check:
   stage: sonarqube-check

@@ -761,33 +761,38 @@ for (const route of activeRoutes) {
 
         if (
           route.name === 'seller-product-new' &&
-          req.method() === 'POST' &&
-          url.includes('/v1/products')
+          (pathname === '/v1/products' || /^\/v1\/products\/[^/]+\/images$/.test(pathname))
         ) {
-          const isImageUpload = url.includes('/images');
-          return req.respond({
-            status: 201,
-            contentType: 'application/json',
-            headers: corsHeaders,
-            body: JSON.stringify({
-              data: isImageUpload
-                ? {
-                    id: 'matrix-image-1',
-                    product_id: 'matrix-product-1',
-                    path: 'http://localhost:5173/product-images/matrix-image-1.png',
-                    alt_text: 'matrix-image.png',
-                    position: 0,
-                    created_at: '2026-11-18T12:00:00.000Z',
-                  }
-                : {
-                    id: 'matrix-product-1',
-                    name: 'Producto de matriz',
-                    slug: 'producto-de-matriz',
-                    state: 'draft',
-                  },
-              meta: { timestamp: '2026-11-18T12:00:00.000Z' },
-            }),
-          });
+          if (req.method() === 'OPTIONS') {
+            return req.respond({ status: 204, headers: corsHeaders });
+          }
+
+          if (req.method() === 'POST') {
+            const isImageUpload = pathname.endsWith('/images');
+            return req.respond({
+              status: 201,
+              contentType: 'application/json',
+              headers: corsHeaders,
+              body: JSON.stringify({
+                data: isImageUpload
+                  ? {
+                      id: 'matrix-image-1',
+                      product_id: 'matrix-product-1',
+                      path: 'http://localhost:5173/product-images/matrix-image-1.png',
+                      alt_text: 'matrix-image.png',
+                      position: 0,
+                      created_at: '2026-11-18T12:00:00.000Z',
+                    }
+                  : {
+                      id: 'matrix-product-1',
+                      name: 'Producto de matriz',
+                      slug: 'producto-de-matriz',
+                      state: 'draft',
+                    },
+                meta: { timestamp: '2026-11-18T12:00:00.000Z' },
+              }),
+            });
+          }
         }
 
         if (
