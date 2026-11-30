@@ -41,34 +41,35 @@ describe('CategoriesApi', () => {
 
   describe('getCategories', () => {
     it('should request the categories endpoint with page 1 and the maximum limit by default', async () => {
-      window.fetch = jasmine.createSpy('fetch').and.resolveTo({
+      fetchSpy.and.resolveTo({
         ok: true,
         json: () => Promise.resolve({ data: categories, meta }),
       });
 
       await api.getCategories();
 
-      const calledUrl = window.fetch.calls.first().args[0];
+      const [calledUrl, options] = fetchSpy.calls.first().args;
       expect(calledUrl).toContain('/categories?');
       expect(calledUrl).toContain('page=1');
       expect(calledUrl).toContain('limit=100');
+      expect(options.method).toBe('GET');
     });
 
     it('should forward custom pagination parameters', async () => {
-      window.fetch = jasmine.createSpy('fetch').and.resolveTo({
+      fetchSpy.and.resolveTo({
         ok: true,
         json: () => Promise.resolve({ data: [], meta: { page: 2, per_page: 20, total: 0 } }),
       });
 
       await api.getCategories({ page: 2, limit: 20 });
 
-      const calledUrl = window.fetch.calls.first().args[0];
+      const calledUrl = fetchSpy.calls.first().args[0];
       expect(calledUrl).toContain('page=2');
       expect(calledUrl).toContain('limit=20');
     });
 
     it('should return parsed data and meta on a successful response', async () => {
-      window.fetch = jasmine.createSpy('fetch').and.resolveTo({
+      fetchSpy.and.resolveTo({
         ok: true,
         json: () => Promise.resolve({ data: categories, meta }),
       });
@@ -80,7 +81,7 @@ describe('CategoriesApi', () => {
     });
 
     it('should throw an Error when the response is not ok', async () => {
-      window.fetch = jasmine.createSpy('fetch').and.resolveTo({
+      fetchSpy.and.resolveTo({
         ok: false,
         status: 500,
         statusText: 'Internal Server Error',
@@ -90,7 +91,7 @@ describe('CategoriesApi', () => {
     });
 
     it('should reject when the server answers 403 Forbidden', async () => {
-      window.fetch = jasmine.createSpy('fetch').and.resolveTo({
+      fetchSpy.and.resolveTo({
         ok: false,
         status: 403,
         statusText: 'Forbidden',
@@ -454,24 +455,17 @@ describe('CategoriesApi', () => {
         );
       });
 
-      it('uses window.fetch for getCategories, ignoring the injected fetch function', async () => {
-        const fetchSpy = spyOn(window, 'fetch').and.resolveTo(
-          jsonResponse({ data: [], meta: {} }, 200)
-        );
+      it('uses the injected fetch function for getCategories', async () => {
+        fetchFn.and.resolveTo(jsonResponse({ data: [], meta: {} }, 200));
 
         const result = await api.getCategories({ page: 2, limit: 50 });
 
         expect(result.data).toEqual([]);
-        expect(fetchFn).not.toHaveBeenCalled();
-        expect(fetchSpy).toHaveBeenCalledWith(
-          jasmine.stringMatching(/\/categories\?page=2&limit=50$/)
-        );
+        expect(fetchFn).toHaveBeenCalledWith('/categories?page=2&limit=50', { method: 'GET' });
       });
 
       it('throws on a failed getCategories response with the exact message', async () => {
-        spyOn(window, 'fetch').and.resolveTo(
-          new Response('', { status: 503, statusText: 'Unavailable' })
-        );
+        fetchFn.and.resolveTo(new Response('', { status: 503, statusText: 'Unavailable' }));
 
         await expectAsync(api.getCategories()).toBeRejectedWithError(
           'Failed to fetch categories: 503 Unavailable'

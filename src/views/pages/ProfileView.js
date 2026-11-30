@@ -576,7 +576,8 @@ export class ProfileView {
     const normalize = (value) => (typeof value === 'string' ? value.trim() : '');
     const hasUnsavedChanges =
       normalize(vm.formData.full_name) !== normalize(savedProfile.full_name) ||
-      normalize(vm.formData.locale) !== normalize(savedProfile.locale || 'en') ||
+      normalize(vm.formData.locale) !==
+        normalize(savedProfile.locale || this.viewModel.authStore?.getLocale?.() || 'en') ||
       normalize(vm.formData.bio) !== normalize(savedProfile.bio) ||
       normalize(vm.formData.avatar_path) !== normalize(savedProfile.avatar_path);
     const actionsDisabled = isBusy || !hasUnsavedChanges;

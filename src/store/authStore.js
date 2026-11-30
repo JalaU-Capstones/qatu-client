@@ -1,3 +1,10 @@
+import {
+  DEFAULT_LOCALE,
+  detectBrowserTimeZone,
+  resolveUserLocale,
+  resolveUserTimeZone,
+} from '../utils/localeTimeZone.js';
+
 const STORAGE_KEY = 'qatu.auth.session';
 const SCHEMA_VERSION = 2;
 const LEGACY_STORAGE_KEY = 'qatu.auth.session';
@@ -56,6 +63,16 @@ export class AuthStore {
   /** @returns {Object|null} */
   getProfile() {
     return this._profile;
+  }
+
+  /** @returns {string} */
+  getLocale() {
+    return this._user ? resolveUserLocale(this._user, this._profile) : DEFAULT_LOCALE;
+  }
+
+  /** @returns {string} */
+  getTimeZone() {
+    return this._user ? resolveUserTimeZone(this._user, this._profile) : detectBrowserTimeZone();
   }
 
   /** @returns {Array<Object>} */

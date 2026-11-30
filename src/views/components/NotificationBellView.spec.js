@@ -111,7 +111,7 @@ describe('NotificationBellView', () => {
     expect(items[0].classList.contains('q-notif__item--unread')).toBeTrue();
     expect(items[0].querySelector('.q-notif__dot')).not.toBeNull();
     expect(items[0].getAttribute('aria-label')).toContain('Sin leer');
-    expect(items[0].querySelector('time').textContent).toBe('Justo ahora');
+    expect(items[0].querySelector('time').textContent).toBe('Just now');
     expect(items[1].getAttribute('aria-label')).toContain('Leída');
     expect(items[1].querySelector('.q-notif__item-body')).toBeNull();
     expect(panel().querySelector('.q-notif__count').textContent).toBe('4 sin leer');

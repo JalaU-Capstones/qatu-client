@@ -4,6 +4,7 @@ import {
   validateProfileUpdate,
 } from '../../models/validation/profileValidation.js';
 import { authStore as defaultAuthStore } from '../../store/authStore.js';
+import { DEFAULT_LOCALE, resolveLocale } from '../../utils/localeTimeZone.js';
 
 const ALLOWED_UPDATE_FIELDS = ['full_name', 'bio', 'avatar_path', 'locale'];
 
@@ -31,7 +32,7 @@ export class ProfileViewModel {
       full_name: '',
       bio: '',
       avatar_path: '',
-      locale: 'en',
+      locale: this.authStore.getLocale?.() || DEFAULT_LOCALE,
     };
     this.selectedAvatarFile = null;
     this.avatarPreviewUrl = '';
@@ -236,7 +237,7 @@ export class ProfileViewModel {
       full_name: this.profile?.full_name || '',
       bio: this.profile?.bio || '',
       avatar_path: this.profile?.avatar_path || '',
-      locale: this.profile?.locale || 'en',
+      locale: this.profile?.locale || this.authStore.getLocale?.() || DEFAULT_LOCALE,
     };
     this._dirtyFields.clear();
     this.fieldErrors = {};
@@ -384,7 +385,7 @@ export class ProfileViewModel {
     const fullName = profileData.full_name || profileData.username || '';
     const avatarPath = profileData.avatar_path ?? null;
     const bio = profileData.bio ?? null;
-    const locale = profileData.locale || 'en';
+    const locale = resolveLocale(profileData.locale, this.authStore.getLocale?.());
     const createdAt = profileData.created_at || null;
     const updatedAt = profileData.updated_at || null;
 
@@ -395,6 +396,9 @@ export class ProfileViewModel {
       avatar_path: avatarPath,
       bio,
       locale,
+      ...(profileData.timezone || profileData.time_zone
+        ? { timezone: profileData.timezone || profileData.time_zone }
+        : {}),
       ...(createdAt ? { created_at: createdAt } : {}),
       ...(updatedAt ? { updated_at: updatedAt } : {}),
     };
@@ -406,6 +410,9 @@ export class ProfileViewModel {
       avatarPath,
       bio,
       locale,
+      ...(profileData.timezone || profileData.time_zone
+        ? { timezone: profileData.timezone || profileData.time_zone }
+        : {}),
       createdAt,
       updatedAt,
     };

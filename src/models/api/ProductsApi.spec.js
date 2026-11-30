@@ -672,7 +672,7 @@ describe('ProductsApi', () => {
       const result = await realApi.createProduct(payload);
 
       expect(windowFetchSpy).toHaveBeenCalledWith(
-        jasmine.stringMatching(/\/products$/),
+        jasmine.stringMatching(/\/products(?:\?.*)?$/),
         jasmine.objectContaining({
           method: 'POST',
           body: JSON.stringify(payload),

@@ -27,9 +27,25 @@ describe('apiFetch', () => {
       fetchSpy.and.returnValue(Promise.resolve(new Response('{}', { status: 200 })));
       await apiFetch('/products');
       expect(fetchSpy).toHaveBeenCalledWith(
-        jasmine.stringMatching(/\/products$/),
+        jasmine.stringMatching(/\/products\?timezone=/),
         jasmine.objectContaining({ credentials: 'include' })
       );
+    });
+
+    it('sends the active locale and timezone context on every request', async () => {
+      authStore.setSession({
+        user: { id: 'u1' },
+        profile: { id: 'u1', locale: 'es-PE', timezone: 'America/Lima' },
+      });
+      fetchSpy.and.returnValue(Promise.resolve(new Response('{}', { status: 200 })));
+
+      await apiFetch('/products');
+
+      const [url, init] = fetchSpy.calls.first().args;
+      expect(init.headers['X-Locale']).toBeUndefined();
+      expect(init.headers['Accept-Language']).toBe('es-PE');
+      expect(init.headers['X-Timezone']).toBeUndefined();
+      expect(new URL(url).searchParams.get('timezone')).toBe('America/Lima');
     });
 
     it('attaches X-CSRF-Token on mutating non-auth paths', async () => {
@@ -82,7 +98,7 @@ describe('apiFetch', () => {
 
       expect(res.status).toBe(200);
       expect(fetchSpy.calls.count()).toBe(3);
-      expect(fetchSpy.calls.argsFor(1)[0]).toContain('/auth/refresh');
+      expect(fetchSpy.calls.argsFor(1)[0]).toContain('/auth/refresh?timezone=');
     });
 
     it('rebuilds CSRF header with fresh cookie value on retry', async () => {
@@ -276,7 +292,7 @@ describe('apiFetch', () => {
         await apiFetch('/cart/items', { method: 'POST' });
 
         const [url, init] = fetchSpy.calls.argsFor(1);
-        expect(url).toMatch(/\/auth\/refresh$/);
+        expect(url).toMatch(/\/auth\/refresh\?timezone=/);
         expect(init.method).toBe('POST');
         expect(init.credentials).toBe('include');
         expect(init.headers['X-CSRF-Token']).toBeUndefined();

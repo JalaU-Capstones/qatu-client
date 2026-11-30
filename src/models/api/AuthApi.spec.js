@@ -39,7 +39,7 @@ describe('AuthApi', () => {
       const result = await api.register(payload);
 
       expect(window.fetch).toHaveBeenCalledWith(
-        jasmine.stringMatching(/\/auth\/register$/),
+        jasmine.stringMatching(/\/auth\/register(?:\?.*)?$/),
         jasmine.objectContaining({
           method: 'POST',
           headers: jasmine.objectContaining({
@@ -132,7 +132,7 @@ describe('AuthApi', () => {
       const result = await api.login(credentials);
 
       expect(window.fetch).toHaveBeenCalledWith(
-        jasmine.stringMatching(/\/auth\/login$/),
+        jasmine.stringMatching(/\/auth\/login(?:\?.*)?$/),
         jasmine.objectContaining({
           method: 'POST',
           headers: jasmine.objectContaining({
@@ -189,7 +189,7 @@ describe('AuthApi', () => {
       const result = await api.me();
 
       expect(window.fetch).toHaveBeenCalledWith(
-        jasmine.stringMatching(/\/auth\/me$/),
+        jasmine.stringMatching(/\/auth\/me(?:\?.*)?$/),
         jasmine.objectContaining({
           method: 'GET',
         })
@@ -241,7 +241,7 @@ describe('AuthApi', () => {
       const result = await api.refresh();
 
       expect(window.fetch).toHaveBeenCalledWith(
-        jasmine.stringMatching(/\/auth\/refresh$/),
+        jasmine.stringMatching(/\/auth\/refresh(?:\?.*)?$/),
         jasmine.objectContaining({
           method: 'POST',
         })
@@ -285,7 +285,7 @@ describe('AuthApi', () => {
       await expectAsync(api.logout()).toBeResolved();
 
       expect(window.fetch).toHaveBeenCalledWith(
-        jasmine.stringMatching(/\/auth\/logout$/),
+        jasmine.stringMatching(/\/auth\/logout(?:\?.*)?$/),
         jasmine.objectContaining({
           method: 'POST',
         })
@@ -343,7 +343,7 @@ describe('AuthApi', () => {
 
           await expectAsync(api.exchangeOAuthToken('access', 'refresh')).toBeResolvedTo(body);
           expect(fetchSpy).toHaveBeenCalledWith(
-            jasmine.stringMatching(/\/auth\/oauth\/exchange$/),
+            jasmine.stringMatching(/\/auth\/oauth\/exchange(?:\?.*)?$/),
             jasmine.objectContaining({
               method: 'POST',
               body: JSON.stringify({ access_token: 'access', refresh_token: 'refresh' }),

@@ -1,11 +1,6 @@
 import { getCategoriesWithCounts, getTopCategories } from './categories.js';
 import { apiFetch } from './client.js';
 
-const BASE_URL =
-  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
-    ? import.meta.env.VITE_API_BASE_URL
-    : 'http://localhost:3000/v1';
-
 const CODE_BY_STATUS = Object.freeze({
   400: 'VALIDATION_ERROR',
   401: 'UNAUTHORIZED',
@@ -33,8 +28,9 @@ export class CategoriesApi {
    * @throws {Error} When the server responds with a non-2xx status
    */
   async getCategories({ page = 1, limit = 100 } = {}) {
-    const url = `${BASE_URL}/categories?page=${page}&limit=${limit}`;
-    const response = await fetch(url);
+    const response = await this._fetch(`/categories?page=${page}&limit=${limit}`, {
+      method: 'GET',
+    });
 
     if (!response.ok) {
       throw new Error(`Failed to fetch categories: ${response.status} ${response.statusText}`);

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 
 import { authStore } from '../../store/authStore.js';
+import { DEFAULT_LOCALE, detectBrowserTimeZone } from '../../utils/localeTimeZone.js';
 import { getCsrfToken, isCsrfExemptPath, isMutatingMethod } from './csrf.js';
 
 /** Matches every PKCE verifier slot key (`*-code-verifier`). */
@@ -66,6 +67,32 @@ const DEFAULT_BASE_URL =
     ? import.meta.env.VITE_API_BASE_URL
     : 'http://localhost:3000/v1';
 
+function getLocaleContext() {
+  const locale = authStore.getLocale?.() || DEFAULT_LOCALE;
+  const timeZone = authStore.getTimeZone?.() || detectBrowserTimeZone();
+  return { locale, timeZone };
+}
+
+function createRequestContext(path) {
+  const { locale, timeZone } = getLocaleContext();
+  const requestUrl = new URL(`${DEFAULT_BASE_URL}${path}`);
+  const isSameOrigin =
+    typeof window !== 'undefined' &&
+    typeof window.location?.origin === 'string' &&
+    requestUrl.origin === window.location.origin;
+
+  const headers = { 'Accept-Language': locale };
+  if (isSameOrigin) {
+    headers['X-Locale'] = locale;
+    headers['X-Timezone'] = timeZone;
+  } else if (!requestUrl.searchParams.has('timezone')) {
+    // Cross-origin custom headers trigger preflight; the API documents this query fallback.
+    requestUrl.searchParams.set('timezone', timeZone);
+  }
+
+  return { url: requestUrl.toString(), headers };
+}
+
 /** Clears the session, emits `qatu:auth-expired` and throws SESSION_EXPIRED. */
 function _handleHardAuthFailure() {
   authStore.clearSession();
@@ -86,11 +113,14 @@ function _handleHardAuthFailure() {
  * @private
  */
 async function _refreshSession() {
-  const url = `${DEFAULT_BASE_URL}/auth/refresh`;
+  const { url, headers } = createRequestContext('/auth/refresh');
   return fetch(url, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...headers,
+    },
   });
 }
 
@@ -107,12 +137,14 @@ export async function apiFetch(path, options = {}) {
   const { headers, ...rest } = options;
   delete rest.withAuth;
 
-  const url = `${DEFAULT_BASE_URL}${path}`;
+  const requestContext = createRequestContext(path);
+  const url = requestContext.url;
   const method = (rest.method || 'GET').toUpperCase();
   const isFormData = typeof FormData !== 'undefined' && rest.body instanceof FormData;
 
   const finalHeaders = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+    ...requestContext.headers,
     ...(headers || {}),
   };
 

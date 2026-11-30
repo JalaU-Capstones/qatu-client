@@ -19,6 +19,8 @@ describe('AuthStore', () => {
     expect(store.getProfile()).toBeNull();
     expect(store.getRoles()).toEqual([]);
     expect(store.isAuthenticated()).toBe(false);
+    expect(store.getLocale()).toBe('en');
+    expect(store.getTimeZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
   });
 
   describe('setSession', () => {
@@ -44,6 +46,19 @@ describe('AuthStore', () => {
     it('defaults roles to empty array when omitted', () => {
       store.setSession({ user: { id: 'u1' } });
       expect(store.getRoles()).toEqual([]);
+    });
+
+    it('resolves locale and timezone from profile preferences and falls back when omitted', () => {
+      store.setSession({
+        user: { id: 'u1', locale: 'fr-CA', timezone: 'Not/A_Timezone' },
+        profile: { id: 'u1', locale: 'es-PE', timezone: 'America/Lima' },
+      });
+      expect(store.getLocale()).toBe('es-PE');
+      expect(store.getTimeZone()).toBe('America/Lima');
+
+      store.setSession({ user: { id: 'u2', locale: 'invalid--locale' } });
+      expect(store.getLocale()).toBe('en');
+      expect(store.getTimeZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
     });
 
     it('clears the session when user is missing', () => {

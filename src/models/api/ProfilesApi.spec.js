@@ -34,7 +34,7 @@ describe('ProfilesApi', () => {
       const result = await api.getById(sampleProfile.id);
 
       expect(window.fetch).toHaveBeenCalledWith(
-        jasmine.stringMatching(new RegExp(`/profiles/${sampleProfile.id}$`)),
+        jasmine.stringMatching(new RegExp(`/profiles/${sampleProfile.id}(?:\\?.*)?$`)),
         jasmine.objectContaining({
           method: 'GET',
         })
@@ -93,7 +93,7 @@ describe('ProfilesApi', () => {
       const result = await api.updateMe(payload);
 
       expect(window.fetch).toHaveBeenCalledWith(
-        jasmine.stringMatching(/\/profiles\/me$/),
+        jasmine.stringMatching(/\/profiles\/me(?:\?.*)?$/),
         jasmine.objectContaining({
           method: 'PATCH',
           body: JSON.stringify(payload),
@@ -182,7 +182,7 @@ describe('ProfilesApi', () => {
 
       expect(window.fetch).toHaveBeenCalledTimes(1);
       const [calledUrl, calledOptions] = window.fetch.calls.mostRecent().args;
-      expect(calledUrl).toMatch(/\/profiles\/me\/avatar$/);
+      expect(calledUrl).toMatch(/\/profiles\/me\/avatar(?:\?.*)?$/);
       expect(calledOptions.method).toBe('POST');
       expect(calledOptions.body instanceof FormData).toBe(true);
       expect(calledOptions.headers['Content-Type']).toBeUndefined();
@@ -294,7 +294,7 @@ describe('ProfilesApi', () => {
 
         await expectAsync(api.getById('u 1')).toBeResolvedTo(body);
         expect(fetchSpy.calls.first().args[0]).toEqual(
-          jasmine.stringMatching(/\/profiles\/u%201$/)
+          jasmine.stringMatching(/\/profiles\/u%201(?:\?.*)?$/)
         );
       });
 
