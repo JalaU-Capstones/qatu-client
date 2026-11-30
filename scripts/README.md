@@ -119,7 +119,7 @@ Each probe uses `curl` with a three-second timeout. There are no flags or enviro
 
 ## `visual-matrix.mjs`
 
-Uses Puppeteer to exercise route rendering and selected interactions across light/dark themes and desktop/tablet/mobile viewports. It records screenshots and a JSON result report. It expects the frontend to be running already; the matrix script itself does not start a frontend, API, or preview server.
+Uses Puppeteer to exercise route rendering and selected interactions across light/dark themes and desktop/tablet/mobile viewports. It records screenshots and a JSON result report. It expects the frontend to be running already; the matrix script itself does not start a frontend, API, or preview server. API calls used by the matrix are intercepted and answered with local fixtures, so an API service is not required.
 
 ### Usage
 
@@ -129,15 +129,20 @@ pnpm run test:matrix
 MATRIX_ROUTES=seller-orders,orders pnpm run test:matrix
 # Skip authenticated routes:
 MATRIX_SKIP_AUTH_ROUTES=1 pnpm run test:matrix
+# Explicitly select a browser; otherwise the script detects one automatically:
+PUPPETEER_EXECUTABLE_PATH=/path/to/chrome pnpm run test:matrix
 ```
+
+The script uses Puppeteer's downloaded Chrome when it is available. If it is not, it searches common Chrome/Chromium locations and the current `PATH`. To install Puppeteer's managed browser, run `pnpm exec puppeteer browsers install chrome`. `PUPPETEER_EXECUTABLE_PATH` takes precedence and must point to an executable.
 
 ### Environment variables
 
-| Variable                  | Purpose                                      | Default                 |
-| ------------------------- | -------------------------------------------- | ----------------------- |
-| `MATRIX_BASE_URL`         | Frontend origin to test                      | `http://localhost:5173` |
-| `MATRIX_SKIP_AUTH_ROUTES` | Set to `1` to omit every authenticated route | unset (run all routes)  |
-| `MATRIX_ROUTES`           | Comma-separated route names to select        | unset (run all routes)  |
+| Variable                    | Purpose                                                                        | Default                 |
+| --------------------------- | ------------------------------------------------------------------------------ | ----------------------- |
+| `MATRIX_BASE_URL`           | Frontend origin to test                                                        | `http://localhost:5173` |
+| `MATRIX_SKIP_AUTH_ROUTES`   | Set to `1` to omit every authenticated route                                   | unset (run all routes)  |
+| `MATRIX_ROUTES`             | Comma-separated route names to select                                          | unset (run all routes)  |
+| `PUPPETEER_EXECUTABLE_PATH` | Explicit Chrome/Chromium executable path; takes precedence over auto-detection | unset (auto-detect)     |
 
 ### Routes and coverage
 

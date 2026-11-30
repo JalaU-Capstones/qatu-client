@@ -34,8 +34,10 @@ help:
 	@echo "E2E:"
 	@echo "  e2e            Auth cookie E2E against dev container  (FE :5173 + API :3000)"
 	@echo "  e2e-prod       Auth cookie E2E against prod container (FE :8080 + API :3000)"
-	@echo "  matrix         Visual regression matrix against dev container  (:5173)"
+	@echo "  matrix         Visual regression matrix against dev container (:5173)"
 	@echo "  matrix-prod    Visual regression matrix against prod container (:8080)"
+	@echo "                 Auto-uses Puppeteer's managed browser or Chrome/Chromium on PATH"
+	@echo "                 Override with: PUPPETEER_EXECUTABLE_PATH=/path/to/chrome make matrix"
 
 install:
 	pnpm install --frozen-lockfile

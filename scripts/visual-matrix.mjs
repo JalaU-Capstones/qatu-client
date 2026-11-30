@@ -16,16 +16,78 @@
  *   MATRIX_SKIP_AUTH_ROUTES  Set to "1" to skip routes that require authentication
  *   MATRIX_ROUTES            Comma-separated route names to run (default: all),
  *                            e.g. MATRIX_ROUTES=seller-orders,orders
+ *   PUPPETEER_EXECUTABLE_PATH Explicit Chrome/Chromium executable path
  *
  * Requires: puppeteer (already a devDependency).
  */
 import puppeteer from 'puppeteer';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { accessSync, constants, mkdirSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 
 const BASE = process.env.MATRIX_BASE_URL || 'http://localhost:5173';
 const SKIP_AUTH_ROUTES = process.env.MATRIX_SKIP_AUTH_ROUTES === '1';
 const BASE_LABEL = process.env.MATRIX_BASE_URL ? 'containerized' : 'local-host';
+
+function isExecutable(path) {
+  try {
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch (error) {
+    if (['EACCES', 'ENOENT', 'ENOTDIR'].includes(error?.code)) return false;
+    throw error;
+  }
+}
+
+function findSystemBrowser() {
+  const names = ['google-chrome-stable', 'google-chrome', 'chrome', 'chromium', 'chromium-browser'];
+  const commonPaths = [
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/snap/bin/chromium',
+  ];
+  const pathEntries = (process.env.PATH || '').split(delimiter).filter(Boolean);
+
+  return (
+    [
+      ...commonPaths,
+      ...pathEntries.flatMap((entry) => names.map((name) => join(entry, name))),
+    ].find(isExecutable) || null
+  );
+}
+
+async function resolveBrowserExecutable() {
+  const configuredPath = process.env.PUPPETEER_EXECUTABLE_PATH;
+  if (configuredPath) {
+    if (!isExecutable(configuredPath)) {
+      throw new Error(
+        `PUPPETEER_EXECUTABLE_PATH does not point to an executable: ${configuredPath}`
+      );
+    }
+    return configuredPath;
+  }
+
+  let managedPath;
+  let managedPathError;
+  try {
+    managedPath = await puppeteer.executablePath();
+  } catch (error) {
+    managedPathError = error;
+  }
+
+  if (managedPath && isExecutable(managedPath)) return managedPath;
+
+  const systemPath = findSystemBrowser();
+  if (systemPath) return systemPath;
+
+  const managedError = managedPathError ? ` ${managedPathError.message}` : '';
+  throw new Error(
+    'No executable Chrome or Chromium browser was found. Install Puppeteer Chrome with ' +
+      '`pnpm exec puppeteer browsers install chrome`, put Chrome/Chromium on PATH, or set ' +
+      `PUPPETEER_EXECUTABLE_PATH.${managedError}`
+  );
+}
 
 console.log(`Running visual matrix against ${BASE} (${BASE_LABEL})`);
 if (SKIP_AUTH_ROUTES) console.log('MATRIX_SKIP_AUTH_ROUTES=1: skipping authenticated routes');
@@ -520,6 +582,17 @@ const SELLER_PRODUCT_TEMPLATES = [
   },
 ];
 
+const SAMPLE_PRODUCT_DETAIL = {
+  ...SELLER_PRODUCT_TEMPLATES[2],
+  id: 'p-matrix-detail',
+  name: 'Set de cuchillos de cocina',
+  slug: 'stainless-steel-kitchen-knife-set',
+  description: 'Set de cuchillos de acero inoxidable para cocina.',
+  primary_image_path: 'http://localhost:5173/product-images/matrix-detail.webp',
+};
+
+const SAMPLE_CATALOG_PRODUCTS = [SAMPLE_PRODUCT_DETAIL, ...SAMPLE_STORE_PRODUCTS.slice(1)];
+
 const SAMPLE_SELLER_PRODUCTS = [
   ...SELLER_PRODUCT_TEMPLATES,
   ...Array.from({ length: 17 }, (_, index) => {
@@ -576,7 +649,12 @@ const VIEWPORTS = [
 /** @type {{route:string, theme:string, viewport:string, status:'PASS'|'FAIL', errors:string[]}[]} */
 const results = [];
 
-const browser = await puppeteer.launch({ headless: 'new' });
+const browserExecutable = await resolveBrowserExecutable();
+console.log(`Using browser executable: ${browserExecutable}`);
+const browser = await puppeteer.launch({
+  headless: 'new',
+  executablePath: browserExecutable,
+});
 
 for (const route of activeRoutes) {
   for (const theme of THEMES) {
@@ -630,8 +708,11 @@ for (const route of activeRoutes) {
           'Access-Control-Allow-Origin': req.headers().origin || BASE,
           'Access-Control-Allow-Credentials': 'true',
           'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, X-CSRF-Token, Authorization',
+          'Access-Control-Allow-Headers':
+            'Accept-Language, Content-Type, X-CSRF-Token, X-Locale, X-Timezone, Authorization',
         };
+        const requestUrl = url.includes('/v1/') ? new URL(url) : null;
+        const pathname = requestUrl?.pathname || '';
 
         if (
           ['stores', 'home'].includes(route.name) &&
@@ -710,6 +791,83 @@ for (const route of activeRoutes) {
         }
 
         if (
+          !route.authenticated &&
+          requestUrl &&
+          pathname.startsWith('/v1/') &&
+          req.method() === 'OPTIONS'
+        ) {
+          return req.respond({ status: 204, headers: corsHeaders });
+        }
+
+        if (!route.authenticated && pathname === '/v1/auth/me' && req.method() === 'GET') {
+          return req.respond({
+            status: 401,
+            contentType: 'application/json',
+            headers: corsHeaders,
+            body: JSON.stringify({
+              error: { code: 'UNAUTHORIZED', message: 'No active session.' },
+            }),
+          });
+        }
+
+        if (!route.authenticated && pathname === '/v1/categories' && req.method() === 'GET') {
+          return req.respond({
+            status: 200,
+            contentType: 'application/json',
+            headers: corsHeaders,
+            body: JSON.stringify({
+              data: SAMPLE_CATEGORIES,
+              meta: { page: 1, per_page: 100, total: SAMPLE_CATEGORIES.length, total_pages: 1 },
+            }),
+          });
+        }
+
+        if (!route.authenticated && pathname === '/v1/products' && req.method() === 'GET') {
+          return req.respond({
+            status: 200,
+            contentType: 'application/json',
+            headers: corsHeaders,
+            body: JSON.stringify({
+              data: SAMPLE_CATALOG_PRODUCTS,
+              meta: {
+                page: 1,
+                per_page: SAMPLE_CATALOG_PRODUCTS.length,
+                total: SAMPLE_CATALOG_PRODUCTS.length,
+                total_pages: 1,
+              },
+            }),
+          });
+        }
+
+        if (
+          !route.authenticated &&
+          pathname.startsWith('/v1/products/') &&
+          req.method() === 'GET'
+        ) {
+          const body = pathname.endsWith('/images')
+            ? {
+                data: [
+                  {
+                    id: 'matrix-detail-image',
+                    product_id: SAMPLE_PRODUCT_DETAIL.id,
+                    path: 'http://localhost:5173/product-images/matrix-detail.webp',
+                    alt_text: 'Producto de muestra',
+                    position: 0,
+                  },
+                ],
+                meta: {},
+              }
+            : { data: SAMPLE_PRODUCT_DETAIL, meta: {} };
+
+          return req.respond({
+            status: 200,
+            contentType: 'application/json',
+            headers: corsHeaders,
+            body: JSON.stringify(body),
+          });
+        }
+
+        if (
           route.authenticated &&
           (url.includes('/v1/auth/me') ||
             url.includes('/v1/profiles/') ||
@@ -721,7 +879,9 @@ for (const route of activeRoutes) {
             url.includes('/v1/seller/products') ||
             url.includes('/v1/products/') ||
             url.includes('/v1/categories') ||
-            url.includes('/v1/admin/reports'))
+            url.includes('/v1/admin/categories') ||
+            url.includes('/v1/admin/reports') ||
+            url.includes('/v1/notifications'))
         ) {
           if (req.method() === 'OPTIONS') {
             return req.respond({
@@ -734,6 +894,7 @@ for (const route of activeRoutes) {
             id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
             username: 'camila_m',
             full_name: 'Camila Morales',
+            email: 'buyer@example.com',
             avatar_path: null,
             bio: 'Coleccionista de artesanía y textiles andinos.',
             locale: 'es-PE',
@@ -749,6 +910,7 @@ for (const route of activeRoutes) {
                   id: sampleProfile.id,
                   username: sampleProfile.username,
                   full_name: sampleProfile.full_name,
+                  email: sampleProfile.email,
                 },
                 profile: sampleProfile,
                 roles: sessionRoles,
@@ -850,19 +1012,40 @@ for (const route of activeRoutes) {
               data: SAMPLE_CATEGORIES,
               meta: { timestamp: '2026-11-14T12:00:00.000Z' },
             };
-          } else if (url.includes('/v1/orders')) {
+          } else if (url.includes('/v1/admin/categories') && req.method() === 'GET') {
             body = {
-              data: sessionOrders,
-              meta: {
-                page: 1,
-                per_page: 10,
-                total: sessionOrders.length,
-                total_pages: sessionOrders.length ? 1 : 0,
-                timestamp: '2026-10-14T12:00:00.000Z',
-              },
+              data: SAMPLE_CATEGORIES,
+              meta: { timestamp: '2026-11-14T12:00:00.000Z' },
             };
+          } else if (url.includes('/v1/orders')) {
+            const pathname = new URL(url).pathname;
+            if (pathname !== '/v1/orders' && req.method() === 'GET') {
+              const orderId = pathname.split('/').pop();
+              const order = [...sessionOrders, ORDER_CONFIRMATION_SAMPLE, ORDER_DETAIL_SAMPLE].find(
+                (item) => item.id === orderId || item.order_number === orderId
+              );
+              body = { data: order || null, meta: { timestamp: '2026-10-14T12:00:00.000Z' } };
+            } else {
+              body = {
+                data: sessionOrders,
+                meta: {
+                  page: 1,
+                  per_page: 10,
+                  total: sessionOrders.length,
+                  total_pages: sessionOrders.length ? 1 : 0,
+                  timestamp: '2026-10-14T12:00:00.000Z',
+                },
+              };
+            }
           } else if (url.includes('/v1/admin/reports')) {
             body = adminReportBody(url);
+          } else if (url.includes('/v1/notifications/unread-count')) {
+            body = { data: { unread_count: 0 }, meta: {} };
+          } else if (url.includes('/v1/notifications')) {
+            body = {
+              data: [],
+              meta: { page: 1, limit: 6, total: 0, total_pages: 1, unread_count: 0 },
+            };
           } else {
             body = {
               data: sampleProfile,
@@ -1144,8 +1327,12 @@ for (const route of activeRoutes) {
       );
 
       try {
-        await page.goto(BASE + route.path, { waitUntil: 'networkidle0', timeout: 15000 });
-        // Give dynamic content (products, stores) a moment to hydrate
+        await page.goto(BASE + route.path, { waitUntil: 'domcontentloaded', timeout: 15000 });
+        await page.waitForFunction(
+          () => Boolean(document.querySelector('.q-main')?.firstElementChild),
+          { timeout: 10000 }
+        );
+        // Let route-level requests and their DOM updates finish after the shell mounts.
         await new Promise((r) => setTimeout(r, 400));
 
         // ── Validation 1: no horizontal overflow

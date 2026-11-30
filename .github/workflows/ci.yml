@@ -79,6 +79,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build
+        env:
+          VITE_COVERAGE: 'false'
         run: pnpm run build
 
       - name: Upload dist artifact
@@ -151,6 +153,7 @@ jobs:
   visual-matrix:
     name: Visual Matrix
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: compile
     steps:
       - name: Checkout
@@ -171,28 +174,38 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build
+        env:
+          VITE_COVERAGE: 'false'
         run: pnpm run build
 
       - name: Start preview and run visual matrix
         env:
           MATRIX_BASE_URL: http://127.0.0.1:4173
-          MATRIX_SKIP_AUTH_ROUTES: '1'
         run: |
           set -euo pipefail
           log_file="$RUNNER_TEMP/qatu-preview.log"
           pnpm run preview -- --host 127.0.0.1 --port 4173 --strictPort >"$log_file" 2>&1 &
           preview_pid=$!
 
-          cleanup() {
+          cleanup_preview() {
+            exit_code=$?
+            trap - EXIT INT TERM
             if kill -0 "$preview_pid" 2>/dev/null; then
-              kill "$preview_pid"
-              wait "$preview_pid" || true
+              kill "$preview_pid" 2>/dev/null || true
+              wait "$preview_pid" 2>/dev/null || true
             fi
+            if [ "$exit_code" -ne 0 ] && [ -f "$log_file" ]; then
+              echo "Preview server diagnostics:"
+              cat "$log_file"
+            fi
+            exit "$exit_code"
           }
-          trap cleanup EXIT
+          trap cleanup_preview EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
 
           ready=0
-          for attempt in $(seq 1 30); do
+          for attempt in $(seq 1 60); do
             if curl --fail --silent --max-time 2 "$MATRIX_BASE_URL/" >/dev/null; then
               ready=1
               break
@@ -204,7 +217,7 @@ jobs:
           done
 
           if [ "$ready" -ne 1 ]; then
-            cat "$log_file"
+            echo "::error::Vite preview did not become ready at $MATRIX_BASE_URL within 60 seconds."
             exit 1
           fi
 
