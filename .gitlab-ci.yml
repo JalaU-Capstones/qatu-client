@@ -151,6 +151,8 @@ sonarqube-quality-gate:
   allow_failure: true
   needs:
     - job: sonarqube-check
+    - job: coverage
+      artifacts: true
   script:
     - sonar-scanner
       -Dsonar.projectKey=qatu-client
@@ -158,6 +160,7 @@ sonarqube-quality-gate:
       -Dsonar.tests=src
       -Dsonar.test.inclusions=**/*.spec.js
       -Dsonar.exclusions=**/*.spec.js,src/testing/**
+      -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
       -Dsonar.host.url=$SONAR_HOST_URL
       -Dsonar.token=$SONAR_TOKEN
       -Dsonar.qualitygate.wait=true
