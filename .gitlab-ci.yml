@@ -172,6 +172,9 @@ build-image:
     DOCKER_HOST: 'tcp://docker:2376'
     DOCKER_TLS_VERIFY: '1'
     DOCKER_CERT_PATH: '$DOCKER_TLS_CERTDIR/client'
+    # Validation build only (image is not pushed). CI/CD project variables override these.
+    VITE_SUPABASE_URL: 'http://127.0.0.1:54321'
+    VITE_SUPABASE_ANON_KEY: 'ci-build-placeholder'
   before_script: []
   needs:
     - job: build

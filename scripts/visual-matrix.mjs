@@ -705,6 +705,8 @@ console.log(`Using browser executable: ${browserExecutable}`);
 const browser = await puppeteer.launch({
   headless: 'new',
   executablePath: browserExecutable,
+  // CI runs as root inside a container; Chromium refuses to start without these flags
+  args: ['--no-sandbox', '--disable-setuid-sandbox'],
 });
 
 for (const route of activeRoutes) {
