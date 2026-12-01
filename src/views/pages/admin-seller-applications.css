@@ -96,6 +96,8 @@
   min-width: 1060px;
   border-collapse: collapse;
   table-layout: fixed;
+  background: var(--q-bg-surface);
+  color: var(--q-fg-primary);
 }
 
 .q-admin-applications-table th,
@@ -112,7 +114,7 @@
 }
 
 .q-admin-applications-table th {
-  background: color-mix(in srgb, var(--q-bg-surface) 88%, var(--q-fg-primary) 12%);
+  background: var(--q-bg-elevated);
   color: var(--q-fg-secondary);
   font-weight: var(--q-font-weight-semibold, 600);
 }
@@ -143,6 +145,10 @@
 
 .q-admin-applications-table tbody tr {
   transition: background-color var(--q-default-transition-duration, 150ms) ease;
+}
+
+.q-admin-applications-table tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--q-bg-surface) 92%, var(--q-fg-primary) 8%);
 }
 
 .q-admin-applications-table tbody tr:hover {

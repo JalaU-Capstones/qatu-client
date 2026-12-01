@@ -187,7 +187,15 @@ export class StoresView {
       return;
     }
 
-    vm.paginatedSellers.forEach((seller) => this._grid.appendChild(renderStoreCard(seller)));
+    vm.paginatedSellers.forEach((seller) => {
+      const cardOptions = this.onNavigate
+        ? {
+            onClick: (selectedSeller) =>
+              this.onNavigate(`/stores/@${encodeURIComponent(selectedSeller.username)}`),
+          }
+        : {};
+      this._grid.appendChild(renderStoreCard(seller, cardOptions));
+    });
     if (vm.totalPages > 1) this._renderPagination(vm);
   }
 

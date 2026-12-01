@@ -1,9 +1,11 @@
 import { getOrderStatusLabel, ORDER_STATUSES } from '../../models/entities/orderStatus.js';
+import { ratingsService as defaultRatingsService } from '../../services/RatingsService.js';
 import { authRedirectStore } from '../../store/authRedirectStore.js';
 import { authStore } from '../../store/authStore.js';
 import { OrdersViewModel } from '../../viewmodels/pages/OrdersViewModel.js';
 import { OrderDetailComponent } from '../components/OrderDetailComponent.js';
 import { OrderListComponent } from '../components/OrderListComponent.js';
+import { RatingModal } from '../components/RatingModal.js';
 
 /**
  * Orders page view mounted inside <main class="q-main">.
@@ -16,10 +18,19 @@ export class OrdersPageView {
    * @param {Function} [options.onNavigate]
    * @param {string|null} [options.orderNumber]
    */
-  constructor({ viewModel = new OrdersViewModel(), onNavigate = null, orderNumber = null } = {}) {
+  constructor({
+    viewModel = new OrdersViewModel(),
+    onNavigate = null,
+    orderNumber = null,
+    ratingsService = defaultRatingsService,
+  } = {}) {
     this.viewModel = viewModel;
     this.onNavigate = onNavigate;
     this.orderNumber = orderNumber;
+    this.ratingsService = ratingsService;
+    this._ratingOrderId = null;
+    this._ratingData = null;
+    this._ratingError = '';
     this.element = null;
     this._orderList = new OrderListComponent({
       onOrderClick: (order) => {
@@ -31,6 +42,7 @@ export class OrdersPageView {
       },
     });
     this._orderDetail = new OrderDetailComponent({
+      onRate: (target) => this._openRatingModal(target),
       onBack: () => {
         if (this.orderNumber && this.onNavigate) {
           this.onNavigate('/orders');
@@ -84,6 +96,7 @@ export class OrdersPageView {
       this.element.remove();
     }
     this.element = null;
+    this._ratingOrderId = null;
   }
 
   /**
@@ -290,7 +303,28 @@ export class OrdersPageView {
     // 3. Render Order Detail View (if an order is selected)
     if (this.viewModel.selectedOrder) {
       content.innerHTML = '';
-      this._orderDetail.setOrder(this.viewModel.selectedOrder);
+      const order = this.viewModel.selectedOrder;
+      if (this._ratingOrderId !== order.id) {
+        this._ratingOrderId = order.id;
+        this._ratingData = null;
+        this._ratingError = '';
+        if (order.status === 'delivered') {
+          void this.ratingsService
+            .getOrderRatingData(order)
+            .then((data) => {
+              if (this._ratingOrderId !== order.id) return;
+              this._ratingData = data;
+              this._update();
+            })
+            .catch((error) => {
+              if (this._ratingOrderId !== order.id) return;
+              this._ratingError = error?.message || 'No se pudo verificar la elegibilidad.';
+              this._update();
+            });
+        }
+      }
+      this._orderDetail.setOrder(order);
+      this._orderDetail.setRatingData(this._ratingData, this._ratingError);
       content.appendChild(this._orderDetail.render());
       pagination.innerHTML = '';
       return;
@@ -327,5 +361,24 @@ export class OrdersPageView {
       pagination.appendChild(infoSpan);
       pagination.appendChild(nextBtn);
     }
+  }
+
+  _openRatingModal({ targetType, targetId, targetName, orderId }) {
+    const modal = new RatingModal({
+      targetName,
+      onSubmit: async ({ rating, comment }) => {
+        await this.ratingsService.ratingsApi.createRating({
+          order_id: orderId,
+          ...(targetType === 'product' ? { product_id: targetId } : { seller_id: targetId }),
+          rating,
+          comment,
+        });
+        this._ratingData = await this.ratingsService.getOrderRatingData(
+          this.viewModel.selectedOrder
+        );
+        this._update();
+      },
+    });
+    modal.open();
   }
 }

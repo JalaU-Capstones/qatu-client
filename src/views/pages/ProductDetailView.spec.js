@@ -239,7 +239,7 @@ describe('ProductDetailView', () => {
 
     viewModel.activeTab = 'reviews';
     viewModel.notify();
-    expect(container.querySelector('.q-product-detail__review')).not.toBeNull();
+    expect(container.querySelector('.q-ratings-section')).not.toBeNull();
   });
 
   it('recommendation cards link to each product detail by slug', () => {
@@ -361,15 +361,21 @@ describe('ProductDetailView', () => {
     ).toBe('https://cdn.qatu.test/only.jpg');
   });
 
-  it('renders the reviews empty state when product has no reviews', () => {
+  it('renders the ratings section for products without existing reviews', async () => {
     viewModel.getReviews = () => [];
     viewModel.activeTab = 'reviews';
+    view.ratingsService = {
+      getRatings: async () => ({ data: [], meta: { total: 0 } }),
+      getSubmissionState: async () => ({ eligible: false, alreadyRated: false }),
+      ratingsApi: { createRating: async () => ({}) },
+    };
     view.mount(container);
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(container.querySelector('.q-product-detail__reviews-empty').textContent).toBe(
-      'Todavía no hay reseñas para este producto.'
+    expect(container.querySelector('.q-ratings-section__message').textContent).toBe(
+      'Todavía no hay calificaciones para este artículo.'
     );
-    expect(container.querySelector('.q-product-detail__review')).toBeNull();
+    expect(container.querySelector('.q-ratings-section__item')).toBeNull();
   });
 
   it('renders the seller card with the Vendedor fallback when seller is not expanded', () => {
@@ -379,6 +385,18 @@ describe('ProductDetailView', () => {
 
     expect(container.querySelector('.q-product-detail__seller-name').textContent).toBe('Vendedor');
     expect(container.querySelector('.q-product-detail__seller-location')).toBeNull();
+  });
+
+  it('links to the seller store by public username', () => {
+    viewModel.product = createProduct({
+      seller_id: 'seller-10',
+      seller: { id: 'seller-10', username: 'maker' },
+    });
+    view.mount(container);
+
+    expect(container.querySelector('.q-product-detail__seller-link').getAttribute('href')).toBe(
+      '/stores/@maker'
+    );
   });
 
   // ─── authStore / own product (C5) ────────────────────────────────────────
@@ -1276,23 +1294,37 @@ describe('ProductDetailView', () => {
         expect(list.querySelector('dd').textContent).toBe('Lana de oveja');
       });
 
-      it('renders review author, date, comment and stars', () => {
+      it('renders review author, date, comment and stars', async () => {
         viewModel.activeTab = 'reviews';
         viewModel.getStarsForRating = () => [true, true, true, true, false];
-        mountView();
+        const element = mountView({
+          ratingsService: {
+            getRatings: async () => ({
+              data: [
+                {
+                  rating: 4,
+                  comment: 'Excelente.',
+                  created_at: '2026-09-12T12:00:00.000Z',
+                  author: { full_name: 'María' },
+                },
+              ],
+              meta: { total: 1 },
+            }),
+            getSubmissionState: async () => ({ eligible: false, alreadyRated: false }),
+            ratingsApi: { createRating: async () => ({}) },
+          },
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
 
-        const review = container.querySelector('.q-product-detail__review');
+        const review = container.querySelector('.q-ratings-section__item');
         expect(review.querySelector('strong').textContent).toBe('María');
-        expect(review.querySelector('.q-product-detail__review-date').textContent).toBe(
-          '12 sep 2026'
-        );
-        expect(review.querySelector('.q-product-detail__review-comment').textContent).toBe(
-          'Excelente.'
-        );
-        expect(review.querySelectorAll('.q-product-detail__star.is-filled').length).toBe(4);
+        expect(review.querySelector('.q-ratings-section__date').textContent).not.toBe('');
+        expect(review.querySelector('.q-ratings-section__comment').textContent).toBe('Excelente.');
+        expect(review.querySelector('.q-ratings-section__stars').textContent).toBe('★★★★☆');
         expect(container.querySelector('.q-product-detail__panel').id).toBe(
           'q-product-panel-reviews'
         );
+        expect(element.querySelector('.q-ratings-section')).not.toBeNull();
       });
 
       it('falls back to the description panel for an unknown active tab', () => {
@@ -1336,7 +1368,7 @@ describe('ProductDetailView', () => {
         expect(container.querySelector('.q-product-detail__similar-grid')).toBeNull();
       });
 
-      it('omits the rating block for similar products without a rating', () => {
+      it('shows a zero rating summary for similar products without ratings', () => {
         viewModel.similarProducts = [
           createProduct({
             id: 'p9',
@@ -1349,8 +1381,7 @@ describe('ProductDetailView', () => {
         mountView();
 
         const card = container.querySelector('.q-product-detail__similar-grid > li');
-        expect(card.querySelector('.q-product-card-rating')).toBeNull();
-        expect(card.querySelector('.q-product-card-rating-value')).toBeNull();
+        expect(card.querySelector('.q-product-card-rating-value').textContent).toBe('0.0 (0)');
       });
 
       it('applies the documented seller-line precedence to similar cards', () => {

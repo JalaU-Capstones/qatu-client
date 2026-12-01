@@ -42,12 +42,25 @@ export class ProductsApi {
    * @returns {Promise<{ data: Array<Object>, meta: Object }>}
    * @throws {Error} with `.code`, `.statusCode`, `.details` when the backend returns a non-2xx.
    */
-  async getProducts({ page = 1, limit = 20, search, categoryId, minPrice, maxPrice } = {}) {
+  async getProducts({
+    page = 1,
+    limit = 20,
+    search,
+    categoryId,
+    minPrice,
+    maxPrice,
+    sellerId,
+    sortBy,
+    sortOrder,
+  } = {}) {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (search) params.set('search', search);
     if (categoryId) params.set('category_id', categoryId);
     if (typeof minPrice === 'number') params.set('min_price', String(minPrice));
     if (typeof maxPrice === 'number') params.set('max_price', String(maxPrice));
+    if (sellerId) params.set('seller_id', sellerId);
+    if (sortBy) params.set('sort_by', sortBy);
+    if (sortOrder) params.set('sort_order', sortOrder);
 
     const response = await this._fetch(`/products?${params.toString()}`);
 

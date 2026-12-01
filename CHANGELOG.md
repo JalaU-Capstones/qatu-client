@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to Qatu Client will be documented in this file.
+
+## v3.0.0 - 2026-11-30
+
+### New Features
+
+- Added product and seller ratings, including eligibility checks for buyers with delivered orders, duplicate prevention, rating submission, and public ratings lists.
+- Added a seller storefront at `/stores/@username` with seller information, top-rated products, and seller ratings.
+- Added locale and timezone headers to API requests.
+
+### Improvements
+
+- Standardized seller-store product cards on the shared `ProductCard` component.
+- Made store cards fully clickable and removed the "Visit store" overlay.
+- Standardized rating-star sizing and styling across product cards.
+
+### Fixes
+
+- Resolved CORS errors that blocked ratings requests.
+- Fixed cart requests that include timezone context.
+- Extended the header background to remove the white gap across pages.
+
+### Verification
+
+- 2,810 unit specs passed.
+- Visual matrix: 24/24 combinations passed for product detail, seller store, stores, and cart across light/dark themes and mobile/tablet/desktop viewports.
+- `pnpm run build` completed successfully.
+
+### Container Images
+
+All v3.0.0 client images were published for `linux/amd64` only. The GHCR workflow's multi-architecture push failed with `permission_denied: write_package`; the tags below were published manually.
+
+- `ghcr.io/jalau-capstones/qatu-client:v3.0.0`
+- `ghcr.io/jalau-capstones/qatu-client:latest`
+- `registry.gitlab.com/jala-university1/cohort-5/es.cssd-245.ga.t2.26.m2/sd/group-b/grupo-2/client:v3.0.0`
+- `registry.gitlab.com/jala-university1/cohort-5/es.cssd-245.ga.t2.26.m2/sd/group-b/grupo-2/client:latest`

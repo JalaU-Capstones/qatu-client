@@ -466,12 +466,8 @@ export class CatalogView {
             name: product.name,
             sellerLine: this._getSellerLine(product, vm.categories),
             priceLabel: formatPrice(product.price, product.currency || 'BOB'),
-            ratingLabel: product.average_rating
-              ? `${rating.toFixed(1)} (${product.ratings_count || 0})`
-              : undefined,
-            ratingAccessible: product.average_rating
-              ? `Calificación ${rating.toFixed(1)} de 5, ${product.ratings_count || 0} reseñas`
-              : undefined,
+            ratingLabel: `${rating.toFixed(1)} (${product.ratings_count || 0})`,
+            ratingAccessible: `Calificación ${rating.toFixed(1)} de 5, ${product.ratings_count || 0} reseñas`,
             starsFilled: Array.from(
               { length: 5 },
               (_, i) => Number(product.average_rating || 0) >= i + 0.5

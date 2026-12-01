@@ -8,9 +8,9 @@
 # Target registry:
 #   ghcr.io/jalau-capstones/qatu-client
 #
-# Required repository settings:
-#   Settings → Actions → General → Workflow permissions = "Read and write"
-#   (needed for GITHUB_TOKEN to push packages to ghcr.io).
+# Required permission:
+#   The publish job grants packages: write explicitly so GITHUB_TOKEN can push
+#   images to ghcr.io while remaining read-only outside package publishing.
 #
 # Build arguments:
 #   VITE_API_BASE_URL=/v1

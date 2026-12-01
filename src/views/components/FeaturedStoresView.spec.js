@@ -44,12 +44,16 @@ describe('FeaturedStoresView', () => {
     expect(link.textContent).toContain('Ver todas las tiendas');
   });
 
-  it('renders three cards after loading with no rating or detail CTA', async () => {
+  it('renders three linked cards without a visible visit-store CTA', async () => {
     setup(() => Promise.resolve(sellers(5)));
     await settle();
 
     const cards = container.querySelectorAll('.q-store-card');
     expect(cards.length).toBe(3);
+    expect(cards[0].tagName).toBe('A');
+    expect(cards[0].getAttribute('href')).toBe('/stores/@vendedor0');
+    expect(cards[0].hasAttribute('data-route')).toBe(true);
+    expect(cards[0].textContent).not.toContain('Visitar tienda');
     expect(cards[0].querySelector('.q-store-card__name').textContent).toBe('Vendedor 0');
     expect(cards[0].querySelector('.q-store-card__bio').textContent).toBe(
       'Productos hechos a mano.'
@@ -58,7 +62,6 @@ describe('FeaturedStoresView', () => {
     expect(cards[0].querySelector('.q-store-card__header').nextElementSibling).toBe(
       cards[0].querySelector('.q-store-card__avatar')
     );
-    expect(cards[0].getAttribute('aria-disabled')).toBe('true');
     expect(cards[0].querySelector('.q-store-card__rating')).toBeNull();
     expect(cards[0].querySelector('.q-store-card__cta')).toBeNull();
   });
@@ -87,14 +90,29 @@ describe('FeaturedStoresView', () => {
     expect(container.querySelector('.q-featured-stores').hidden).toBe(true);
   });
 
-  it('renders a fallback avatar and marks cards disabled until seller profiles are available', async () => {
+  it('renders a clickable fallback-avatar card and navigates from anywhere on the card', async () => {
     setup(() => Promise.resolve(sellers(1)));
     await settle();
     const card = container.querySelector('.q-store-card');
 
-    expect(card.getAttribute('aria-disabled')).toBe('true');
-    expect(card.title).toBe('Perfil de vendedor próximamente');
+    expect(card.tagName).toBe('A');
+    expect(card.getAttribute('href')).toBe('/stores/@vendedor0');
     expect(card.querySelector('.q-store-card__initials').textContent).toBe('V0');
     expect(card.querySelector('img')).toBeNull();
+  });
+
+  it('calls the store click handler when a child of the card is clicked', async () => {
+    const onStoreClick = jasmine.createSpy('onStoreClick');
+    viewModel = new FeaturedStoresViewModel({
+      sellersApi: { listSellers: () => Promise.resolve(sellers(1)) },
+      onStoreClick,
+    });
+    view = new FeaturedStoresView(viewModel);
+    view.mount(container);
+    await settle();
+
+    container.querySelector('.q-store-card__bio').click();
+
+    expect(onStoreClick).toHaveBeenCalledOnceWith(sellers(1)[0]);
   });
 });

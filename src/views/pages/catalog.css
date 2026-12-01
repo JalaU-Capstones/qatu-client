@@ -937,21 +937,6 @@
   font-size: 12px;
 }
 
-.q-catalog__grid .q-product-card-stars {
-  display: inline-flex;
-  gap: 1px;
-  color: var(--q-fg-muted);
-}
-
-.q-catalog__grid .q-product-card-star {
-  width: 14px;
-  height: 14px;
-}
-
-.q-catalog__grid .q-product-card-star.is-filled {
-  color: var(--q-color-warning);
-}
-
 .q-catalog__grid .q-product-card-price {
   margin: 0;
   padding-right: 44px;

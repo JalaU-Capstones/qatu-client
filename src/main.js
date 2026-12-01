@@ -18,6 +18,7 @@ import './views/components/recommendation-card.css';
 import './views/components/auth.css';
 import './views/pages/catalog.css';
 import './views/pages/stores.css';
+import './views/pages/ratings.css';
 import './views/pages/orders.css';
 import './views/pages/seller-orders.css';
 import './views/pages/seller-products.css';
@@ -25,6 +26,7 @@ import './views/pages/seller-product-form.css';
 import './views/pages/seller-apply.css';
 import './views/pages/admin-reports.css';
 import './views/pages/admin-seller-applications.css';
+import './views/pages/admin-audit-logs.css';
 import './views/pages/profile.css';
 import './views/pages/about.css';
 import './views/components/product-card.css';
@@ -66,6 +68,7 @@ import { FooterView } from './views/components/FooterView.js';
 import { HeaderView } from './views/components/HeaderView.js';
 import { NotificationBellView } from './views/components/NotificationBellView.js';
 import { AboutView } from './views/pages/AboutView.js';
+import { AdminAuditLogsPageView } from './views/pages/AdminAuditLogsPageView.js';
 import { AdminCategoriesPageView } from './views/pages/AdminCategoriesPageView.js';
 import { AdminReportsPageView } from './views/pages/AdminReportsPageView.js';
 import { AdminSellerApplicationsPageView } from './views/pages/AdminSellerApplicationsPageView.js';
@@ -86,6 +89,7 @@ import { SellerApplyPageView } from './views/pages/SellerApplyPageView.js';
 import { SellerOrdersPageView } from './views/pages/SellerOrdersPageView.js';
 import { SellerProductFormView } from './views/pages/SellerProductFormView.js';
 import { SellerProductsPageView } from './views/pages/SellerProductsPageView.js';
+import { SellerStoreView } from './views/pages/SellerStoreView.js';
 import { StoresView } from './views/pages/StoresView.js';
 
 const app = document.getElementById('app');
@@ -575,6 +579,32 @@ if (app) {
     currentPageView.mount(mainEl);
   };
 
+  const renderAdminAuditLogs = async () => {
+    clearCurrentView();
+    await sessionReady;
+    if (currentPageView || router.currentPath !== '/admin/logs') return;
+
+    const access = getAdminRouteAccess(authStore);
+    if (access === 'login') {
+      authRedirectStore.setReturnTo('/admin/logs');
+      router.navigate('/login', { replace: true });
+      return;
+    }
+
+    currentPageView = new AdminAuditLogsPageView({
+      onNavigate: (path) => router.navigate(path),
+    });
+
+    if (access === 'forbidden') {
+      currentPageView.render();
+      mainEl.appendChild(currentPageView.element);
+      currentPageView._renderForbidden();
+      return;
+    }
+
+    currentPageView.mount(mainEl);
+  };
+
   const renderAdminCategories = async () => {
     clearCurrentView();
     await sessionReady;
@@ -651,6 +681,15 @@ if (app) {
     });
     currentPageView.mount(mainEl);
   });
+  router.addRoute('/stores/:handle', (_path, params) => {
+    clearCurrentView('stores');
+    currentPageView = new SellerStoreView({
+      handle: params.handle,
+      onNavigate: (path) => router.navigate(path),
+      onAddToCart: onAddToCartHandler,
+    });
+    currentPageView.mount(mainEl);
+  });
   router.addRoute('/categories', () => renderCategories());
   router.addRoute('/products/:slug', (_path, params) => renderProductDetail(params.slug));
   router.addRoute('/cart', () => renderCart());
@@ -675,6 +714,7 @@ if (app) {
   router.addRoute('/admin/reports', () => renderAdminReports());
   router.addRoute('/reports', () => renderAdminReports());
   router.addRoute('/admin/seller-applications', () => renderAdminSellerApplications());
+  router.addRoute('/admin/logs', () => renderAdminAuditLogs());
   router.addRoute('/admin/categories', () => renderAdminCategories());
 
   router.addRoute('/auth/callback', () => {
@@ -707,6 +747,7 @@ if (app) {
     router.navigate('/products?category=' + encodeURIComponent(categoryId));
   header.viewModel.onSellerApplyClick = () => router.navigate('/seller/apply');
   header.viewModel.onAdminReportsClick = () => router.navigate('/admin/reports');
+  header.viewModel.onAdminAuditLogsClick = () => router.navigate('/admin/logs');
   header.viewModel.onAdminCategoriesClick = () => router.navigate('/admin/categories');
   header.viewModel.onAdminSellerApplicationsClick = () =>
     router.navigate('/admin/seller-applications');

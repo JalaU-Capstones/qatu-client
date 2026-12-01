@@ -19,10 +19,25 @@ export class OrderDetailComponent {
    * @param {Object|null} [options.order=null]
    * @param {Function} [options.onBack] Callback when the user clicks 'Back to orders'.
    */
-  constructor({ order = null, onBack = null } = {}) {
+  constructor({
+    order = null,
+    onBack = null,
+    onRate = null,
+    ratingData = null,
+    ratingError = '',
+  } = {}) {
     this.order = order;
     this.onBack = onBack;
+    this.onRate = onRate;
+    this.ratingData = ratingData;
+    this.ratingError = ratingError;
     this.element = null;
+  }
+
+  setRatingData(ratingData, ratingError = '') {
+    this.ratingData = ratingData;
+    this.ratingError = ratingError;
+    if (this.element) this._replaceElement();
   }
 
   /**
@@ -31,16 +46,16 @@ export class OrderDetailComponent {
    */
   setOrder(order) {
     this.order = order;
-    if (this.element) {
-      const parent = this.element.parentElement;
-      const nextSibling = this.element.nextSibling;
-      this.element.remove();
-      this.element = null;
-      const newEl = this.render();
-      if (parent) {
-        parent.insertBefore(newEl, nextSibling);
-      }
-    }
+    if (this.element) this._replaceElement();
+  }
+
+  _replaceElement() {
+    const parent = this.element?.parentElement;
+    const nextSibling = this.element?.nextSibling;
+    this.element?.remove();
+    this.element = null;
+    const newEl = this.render();
+    if (parent) parent.insertBefore(newEl, nextSibling);
   }
 
   /**
@@ -292,6 +307,13 @@ export class OrderDetailComponent {
 
         infoDiv.appendChild(nameElement);
         infoDiv.appendChild(qtySpan);
+        const productId = item.product_id || item.productId;
+        const productRating = this.ratingData?.products?.[productId];
+        if (order.status === 'delivered' && productRating) {
+          infoDiv.appendChild(
+            this._renderRatingAction(productRating, 'product', productId, productName)
+          );
+        }
 
         const subtotalSpan = document.createElement('span');
         subtotalSpan.className = 'q-order-detail__item-subtotal';
@@ -307,6 +329,30 @@ export class OrderDetailComponent {
 
     itemsSection.appendChild(itemsList);
     layoutGrid.appendChild(itemsSection);
+
+    const sellerRatingData = (this.ratingData?.sellers || []).filter(
+      ({ state }) => state?.eligible || state?.alreadyRated
+    );
+    if (order.status === 'delivered' && sellerRatingData.length > 0) {
+      const sellerRatings = document.createElement('section');
+      sellerRatings.className = 'q-order-detail__seller-ratings';
+      const sellerTitle = document.createElement('h3');
+      sellerTitle.className = 'q-order-detail__section-title';
+      sellerTitle.textContent = 'Califica a tus vendedores';
+      sellerRatings.appendChild(sellerTitle);
+      sellerRatingData.forEach(({ sellerId, state }) => {
+        sellerRatings.appendChild(
+          this._renderRatingAction(state, 'seller', sellerId, 'el vendedor')
+        );
+      });
+      layoutGrid.appendChild(sellerRatings);
+    } else if (this.ratingError) {
+      const ratingError = document.createElement('p');
+      ratingError.className = 'q-order-detail__rating-error';
+      ratingError.setAttribute('role', 'alert');
+      ratingError.textContent = `No pudimos verificar las calificaciones: ${this.ratingError}`;
+      layoutGrid.appendChild(ratingError);
+    }
 
     // 4B. Sidebar (Summary, Shipping Address, Notes)
     const sidebar = document.createElement('aside');
@@ -401,5 +447,30 @@ export class OrderDetailComponent {
 
     this.element = container;
     return container;
+  }
+
+  _renderRatingAction(state, targetType, targetId, targetName) {
+    const action = document.createElement('div');
+    action.className = 'q-order-detail__rating-action';
+    if (state.alreadyRated) {
+      const rated = document.createElement('p');
+      rated.className = 'q-order-detail__rating-status';
+      rated.textContent =
+        targetType === 'product'
+          ? `Ya calificaste este producto • ${state.rating?.rating || '—'} estrellas`
+          : 'Ya calificaste esta tienda.';
+      action.appendChild(rated);
+    } else if (state.eligible) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'q-btn q-btn--outline q-btn--sm q-order-detail__rating-button';
+      button.textContent =
+        targetType === 'product' ? 'Calificar este producto' : 'Calificar vendedor';
+      button.addEventListener('click', () => {
+        this.onRate?.({ targetType, targetId, targetName, orderId: state.orderId });
+      });
+      action.appendChild(button);
+    }
+    return action;
   }
 }

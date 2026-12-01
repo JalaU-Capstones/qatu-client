@@ -43,6 +43,7 @@ export class HeaderViewModel {
     this.onSellerApplyClick = options.onSellerApplyClick || null;
     this.onAdminSellerApplicationsClick = options.onAdminSellerApplicationsClick || null;
     this.onAdminReportsClick = options.onAdminReportsClick || null;
+    this.onAdminAuditLogsClick = options.onAdminAuditLogsClick || null;
     this.onLogoutClick = options.onLogoutClick || null;
     this.onThemeToggleClick = options.onThemeToggleClick || null;
     this.categories = options.categories || [];
@@ -214,6 +215,15 @@ export class HeaderViewModel {
     this.isDropdownOpen = false;
     if (typeof this.onAdminReportsClick === 'function') {
       this.onAdminReportsClick();
+    }
+    this._notify();
+  }
+
+  /** Navigate to the admin audit logs dashboard. */
+  triggerAdminAuditLogs() {
+    this.isDropdownOpen = false;
+    if (typeof this.onAdminAuditLogsClick === 'function') {
+      this.onAdminAuditLogsClick();
     }
     this._notify();
   }

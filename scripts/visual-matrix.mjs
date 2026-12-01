@@ -102,6 +102,7 @@ const ROUTES = [
   { name: 'register', path: '/register' },
   { name: 'catalog', path: '/products' },
   { name: 'stores', path: '/stores' },
+  { name: 'seller-store', path: '/stores/@taller_illimani' },
   { name: 'categories', path: '/categories' },
   {
     name: 'admin-categories',
@@ -150,6 +151,7 @@ const ROUTES = [
     authenticated: true,
     roles: ['admin'],
   },
+  { name: 'admin-logs', path: '/admin/logs', authenticated: true, roles: ['admin'] },
   { name: 'reports', path: '/reports', authenticated: true, roles: ['admin'] },
 ];
 
@@ -229,6 +231,55 @@ const ADMIN_SELLER_APPLICATIONS = [
     rejection_reason: 'Completa la información comercial.',
   },
 ];
+
+const ADMIN_AUDIT_LOGS = [
+  {
+    id: 'matrix-log-success',
+    actor_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    event_type: 'business.state',
+    action: 'order.status.changed',
+    entity_type: 'order',
+    entity_id: '9449d950-d514-44da-a50f-132da5160001',
+    outcome: 'success',
+    changes: { before: { status: 'pending' }, after: { status: 'confirmed' } },
+    created_at: '2026-11-18T12:00:00.000Z',
+  },
+  {
+    id: 'matrix-log-failure',
+    actor_id: null,
+    event_type: 'security.authentication',
+    action: 'authentication.failed',
+    entity_type: 'user',
+    entity_id: null,
+    outcome: 'failure',
+    changes: {},
+    created_at: '2026-11-18T11:00:00.000Z',
+  },
+  {
+    id: 'matrix-log-denied',
+    actor_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    event_type: 'security.authorization',
+    action: 'authorization.denied',
+    entity_type: 'category',
+    entity_id: 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    outcome: 'denied',
+    changes: { reason: 'insufficient_role' },
+    created_at: '2026-11-18T10:00:00.000Z',
+  },
+];
+
+function adminAuditLogsBody(url) {
+  const parsedUrl = new URL(url, BASE);
+  return {
+    data: ADMIN_AUDIT_LOGS,
+    meta: {
+      page: Number(parsedUrl.searchParams.get('page')) || 1,
+      per_page: Number(parsedUrl.searchParams.get('per_page')) || 20,
+      total: 23,
+      total_pages: 2,
+    },
+  };
+}
 
 /** Orders returned for `GET /v1/orders?view=seller` (long names exercise the mobile layout). */
 const SELLER_SAMPLE_ORDERS = [
@@ -714,24 +765,46 @@ for (const route of activeRoutes) {
         const requestUrl = url.includes('/v1/') ? new URL(url) : null;
         const pathname = requestUrl?.pathname || '';
 
-        if (
-          ['stores', 'home'].includes(route.name) &&
-          req.method() === 'GET' &&
-          new URL(url).pathname === '/v1/products'
-        ) {
+        if (requestUrl && /^\/v1\/(products|sellers)\/[^/]+\/ratings$/.test(pathname)) {
           return req.respond({
             status: 200,
             contentType: 'application/json',
             headers: corsHeaders,
             body: JSON.stringify({
-              data: SAMPLE_STORE_PRODUCTS,
-              meta: { page: 1, per_page: 100, total: 30, total_pages: 1 },
+              data: [],
+              meta: { page: 1, per_page: 100, total: 0, total_pages: 1 },
             }),
           });
         }
 
         if (
-          ['stores', 'home'].includes(route.name) &&
+          ['stores', 'home', 'seller-store'].includes(route.name) &&
+          req.method() === 'GET' &&
+          new URL(url).pathname === '/v1/products'
+        ) {
+          const products =
+            route.name === 'seller-store'
+              ? SAMPLE_STORE_PRODUCTS.filter((product) => product.seller_id === 'seller-1').map(
+                  (product, index) => ({
+                    ...product,
+                    average_rating: index === 0 ? 4.5 : 3.5,
+                    ratings_count: index + 1,
+                  })
+                )
+              : SAMPLE_STORE_PRODUCTS;
+          return req.respond({
+            status: 200,
+            contentType: 'application/json',
+            headers: corsHeaders,
+            body: JSON.stringify({
+              data: products,
+              meta: { page: 1, per_page: 100, total: products.length, total_pages: 1 },
+            }),
+          });
+        }
+
+        if (
+          ['stores', 'home', 'seller-store', 'product-detail'].includes(route.name) &&
           req.method() === 'GET' &&
           new URL(url).pathname.startsWith('/v1/profiles/')
         ) {
@@ -815,6 +888,26 @@ for (const route of activeRoutes) {
           });
         }
 
+        if (
+          !route.authenticated &&
+          pathname.startsWith('/v1/profiles/') &&
+          req.method() === 'GET'
+        ) {
+          const profileId = pathname.split('/').pop();
+          const profile =
+            SAMPLE_PROFILES[profileId] || SAMPLE_STORES.find((seller) => seller.id === profileId);
+          return req.respond({
+            status: profile ? 200 : 404,
+            contentType: 'application/json',
+            headers: corsHeaders,
+            body: JSON.stringify(
+              profile
+                ? { data: profile, meta: {} }
+                : { error: { code: 'NOT_FOUND', message: 'Profile not found.' } }
+            ),
+          });
+        }
+
         if (!route.authenticated && pathname === '/v1/categories' && req.method() === 'GET') {
           return req.respond({
             status: 200,
@@ -887,6 +980,7 @@ for (const route of activeRoutes) {
             url.includes('/v1/categories') ||
             url.includes('/v1/admin/categories') ||
             url.includes('/v1/admin/reports') ||
+            url.includes('/v1/admin/audit-logs') ||
             url.includes('/v1/notifications'))
         ) {
           if (req.method() === 'OPTIONS') {
@@ -1059,6 +1153,8 @@ for (const route of activeRoutes) {
             }
           } else if (url.includes('/v1/admin/reports')) {
             body = adminReportBody(url);
+          } else if (url.includes('/v1/admin/audit-logs')) {
+            body = adminAuditLogsBody(url);
           } else if (url.includes('/v1/notifications/unread-count')) {
             body = { data: { unread_count: 0 }, meta: {} };
           } else if (url.includes('/v1/notifications')) {
@@ -1097,6 +1193,7 @@ for (const route of activeRoutes) {
           editProductData,
           reportData,
           sellerApplicationsData,
+          auditLogsData,
           conversationsData,
           messagesData,
           profilesData
@@ -1156,7 +1253,8 @@ for (const route of activeRoutes) {
                   url.includes('/v1/orders') ||
                   url.includes('/v1/admin/seller-applications') ||
                   url.includes('/v1/seller-applications') ||
-                  url.includes('/v1/admin/reports')
+                  url.includes('/v1/admin/reports') ||
+                  url.includes('/v1/admin/audit-logs')
                 ) {
                   let body;
                   if (url.includes('/v1/auth/me')) {
@@ -1329,6 +1427,18 @@ for (const route of activeRoutes) {
                     };
                   } else if (url.includes('/v1/admin/reports')) {
                     body = getReportBody(url);
+                  } else if (url.includes('/v1/admin/audit-logs')) {
+                    body = {
+                      data: auditLogsData,
+                      meta: {
+                        page:
+                          Number(new URL(url, window.location.origin).searchParams.get('page')) ||
+                          1,
+                        per_page: 20,
+                        total: 23,
+                        total_pages: 2,
+                      },
+                    };
                   } else {
                     body = {
                       data: profile,
@@ -1359,6 +1469,7 @@ for (const route of activeRoutes) {
         SELLER_PRODUCT_TEMPLATES[0],
         ADMIN_REPORTS,
         ADMIN_SELLER_APPLICATIONS,
+        ADMIN_AUDIT_LOGS,
         SAMPLE_CONVERSATIONS,
         SAMPLE_MESSAGES,
         SAMPLE_PROFILES
@@ -1424,12 +1535,71 @@ for (const route of activeRoutes) {
                 grid: check('.q-catalog__grid'),
                 footer: check('.q-footer'),
               };
+            case 'stores':
+              return {
+                header: check('.q-header'),
+                storesSection: check('.q-stores'),
+                storeCards: document.querySelectorAll('.q-store-card').length > 0,
+                storeCardsAreLinks: [...document.querySelectorAll('.q-store-card')].every(
+                  (card) => card.tagName === 'A' && card.hasAttribute('data-route')
+                ),
+                noVisitStoreOverlay: !document.body.textContent.includes('Visitar tienda'),
+                footer: check('.q-footer'),
+              };
             case 'categories':
               return {
                 header: check('.q-header'),
                 categoriesPage: check('.q-categories-page'),
                 grid: check('.q-categories-page__grid'),
                 cards: document.querySelectorAll('.q-categories-page__card').length >= 5,
+                footer: check('.q-footer'),
+              };
+            case 'seller-store':
+              return {
+                header: check('.q-header'),
+                store: check('.q-seller-store'),
+                profile: check('.q-seller-store__profile'),
+                title: check('.q-seller-store__title'),
+                ratingSummary: check('.q-seller-store__rating'),
+                productList: check('.q-seller-store__product-list'),
+                catalogGrid: (() => {
+                  const grid = document.querySelector('.q-seller-store__product-list');
+                  if (!grid?.classList.contains('q-catalog__grid')) return false;
+                  const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+                  const expectedColumns =
+                    window.innerWidth <= 479
+                      ? 1
+                      : window.innerWidth <= 767
+                        ? 2
+                        : window.innerWidth <= 1199
+                          ? 3
+                          : 4;
+                  return columns === expectedColumns;
+                })(),
+                productStars: (() => {
+                  const stars = document.querySelector(
+                    '.q-seller-store__product-list .q-product-card-stars'
+                  );
+                  const star = stars?.querySelector('.q-product-card-star');
+                  const filledStar = stars?.querySelector('.q-product-card-star.is-filled');
+                  return Boolean(
+                    stars &&
+                    star &&
+                    filledStar &&
+                    getComputedStyle(stars).gap === '2px' &&
+                    getComputedStyle(star).width === '14px' &&
+                    getComputedStyle(star).height === '14px' &&
+                    getComputedStyle(filledStar).color !== getComputedStyle(stars).color
+                  );
+                })(),
+                ratingSection: check('.q-ratings-section'),
+                backgroundReachesTop: (() => {
+                  const store = document.querySelector('.q-seller-store');
+                  if (!store) return false;
+                  const top = store.getBoundingClientRect().top;
+                  const backgroundTop = Number.parseFloat(getComputedStyle(store, '::before').top);
+                  return top + backgroundTop <= 1;
+                })(),
                 footer: check('.q-footer'),
               };
             case 'admin-categories':
@@ -1715,6 +1885,92 @@ for (const route of activeRoutes) {
                     wrap.scrollWidth > wrap.clientWidth
                   );
                 })(),
+                themeAdaptedTable: (() => {
+                  const table = document.querySelector('.q-admin-applications-table');
+                  const header = table?.querySelector('thead th');
+                  const rows = table?.querySelectorAll('tbody tr');
+                  if (!table || !header || !rows || rows.length < 2) return false;
+
+                  const tableStyles = getComputedStyle(table);
+                  const headerStyles = getComputedStyle(header);
+                  const firstRowColor = getComputedStyle(rows[0]).backgroundColor;
+                  const secondRowColor = getComputedStyle(rows[1]).backgroundColor;
+                  const hasVisibleColor = (color) =>
+                    color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent';
+
+                  return (
+                    tableStyles.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+                    hasVisibleColor(tableStyles.color) &&
+                    hasVisibleColor(headerStyles.backgroundColor) &&
+                    hasVisibleColor(headerStyles.color) &&
+                    hasVisibleColor(secondRowColor) &&
+                    firstRowColor !== secondRowColor
+                  );
+                })(),
+                footer: check('.q-footer'),
+              };
+            case 'admin-logs':
+              return {
+                header: check('.q-header'),
+                logsPage: check('.q-admin-audit-logs-page'),
+                logsNavigation: check('.q-header-admin-logs-btn[href="/admin/logs"]'),
+                title:
+                  document.querySelector('.q-admin-audit-logs-title')?.textContent ===
+                  'Logs de auditoría',
+                filters: document.querySelectorAll('.q-admin-audit-logs-field').length === 7,
+                summary: document.querySelectorAll('.q-admin-audit-logs-card').length === 4,
+                chart: check('.q-admin-audit-logs-chart__bar'),
+                table: check('.q-admin-audit-logs-table'),
+                records: document.querySelectorAll('.q-admin-audit-logs-row').length === 3,
+                pagination: check('.q-admin-audit-logs-pagination'),
+                statusBar: check('.q-admin-audit-logs-statusbar'),
+                pageBackgroundCoversTop: (() => {
+                  const page = document.querySelector('.q-admin-audit-logs-page');
+                  const app = document.querySelector('.q-app');
+                  return Boolean(
+                    page &&
+                    app &&
+                    page.getBoundingClientRect().top <= 1 &&
+                    getComputedStyle(app).backgroundImage !== 'none'
+                  );
+                })(),
+                filterLayout: (() => {
+                  const fields = document.querySelector('.q-admin-audit-logs-filter-fields');
+                  if (!fields) return false;
+                  if (window.innerWidth > 767) return true;
+                  return (
+                    getComputedStyle(fields).overflowX === 'auto' &&
+                    getComputedStyle(fields).flexWrap === 'nowrap'
+                  );
+                })(),
+                mobileEssentialColumns: (() => {
+                  if (window.innerWidth > 767) return true;
+                  const required = ['timestamp', 'action', 'entity-type', 'outcome'];
+                  const hidden = ['actor', 'event', 'entity-id', 'id'];
+                  return (
+                    required.every((column) => {
+                      const cell = document.querySelector(
+                        `.q-admin-audit-logs-table td[data-column="${column}"]`
+                      );
+                      return cell && getComputedStyle(cell).display !== 'none';
+                    }) &&
+                    hidden.every((column) => {
+                      const cell = document.querySelector(
+                        `.q-admin-audit-logs-table td[data-column="${column}"]`
+                      );
+                      return cell && getComputedStyle(cell).display === 'none';
+                    })
+                  );
+                })(),
+                tabletTableScroll: (() => {
+                  if (window.innerWidth < 768 || window.innerWidth >= 1024) return true;
+                  const wrap = document.querySelector('.q-admin-audit-logs-table-wrap');
+                  return (
+                    wrap &&
+                    getComputedStyle(wrap).overflowX === 'auto' &&
+                    wrap.scrollWidth > wrap.clientWidth
+                  );
+                })(),
                 footer: check('.q-footer'),
               };
             case 'profile':
@@ -1886,6 +2142,18 @@ for (const route of activeRoutes) {
           } else if (!Number.isFinite(background.headerZIndex) || background.headerZIndex <= 0) {
             combo.errors.push('HEADER_NOT_OVER_BACKGROUND: fixed header stacking order is invalid');
           }
+        }
+
+        if (route.name === 'admin-logs') {
+          await page.$eval('.q-admin-audit-logs-expand', (button) => button.click());
+          const expandedDetails = await page.$eval('.q-admin-audit-logs-details-row', (row) => ({
+            visible: !row.hidden,
+            text: row.textContent,
+          }));
+          if (!expandedDetails.visible || !expandedDetails.text.includes('confirmed')) {
+            combo.errors.push('AUDIT_LOG_DETAILS: expandable changes are not displayed');
+          }
+          await page.$eval('.q-admin-audit-logs-expand', (button) => button.click());
         }
 
         // ── Validation 3: failed images must not expose their alt text
