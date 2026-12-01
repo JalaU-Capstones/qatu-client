@@ -181,9 +181,13 @@ build-image:
     - if: '$CI_COMMIT_BRANCH'
     - if: '$CI_COMMIT_TAG'
   script:
+    - test -n "$VITE_SUPABASE_URL"
+    - test -n "$VITE_SUPABASE_ANON_KEY"
     - docker build
       --target runtime
       --build-arg VITE_API_BASE_URL=/v1
+      --build-arg VITE_SUPABASE_URL="$VITE_SUPABASE_URL"
+      --build-arg VITE_SUPABASE_ANON_KEY="$VITE_SUPABASE_ANON_KEY"
       --tag "$CI_REGISTRY_IMAGE:ci-$CI_COMMIT_SHORT_SHA"
       .
 
@@ -204,10 +208,14 @@ push-image:
     - if: '$CI_COMMIT_TAG =~ /^v.*/'
   script:
     - VERSION="${CI_COMMIT_TAG#v}"
+    - test -n "$VITE_SUPABASE_URL"
+    - test -n "$VITE_SUPABASE_ANON_KEY"
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - docker build
       --target runtime
       --build-arg VITE_API_BASE_URL=/v1
+      --build-arg VITE_SUPABASE_URL="$VITE_SUPABASE_URL"
+      --build-arg VITE_SUPABASE_ANON_KEY="$VITE_SUPABASE_ANON_KEY"
       --tag "$CI_REGISTRY_IMAGE:DEV-$VERSION"
       --tag "$CI_REGISTRY_IMAGE:$CI_COMMIT_TAG"
       --tag "$CI_REGISTRY_IMAGE:latest"

@@ -17,6 +17,9 @@ services:
   client:
     image: registry.gitlab.com/jala-university1/cohort-5/es.cssd-245.ga.t2.26.m2/sd/group-b/grupo-2/client:latest
     restart: unless-stopped
+    environment:
+      DEPLOY_MODE: production
+      NODE_ENV: production
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/healthz']
       interval: 30s

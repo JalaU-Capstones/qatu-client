@@ -26,12 +26,15 @@ Frontend client for the Qatu Marketplace, a digital marketplace for buyers and s
 - Node.js v26.x
 - pnpm v11.x
 
-## Getting Started
+## Quick Start (local development)
 
-1. Clone the repository
-2. Run `make install` (or `pnpm install`)
-3. Copy `.env.example` to `.env` and fill in the values
-4. Run `make dev` (or `pnpm dev`) to start the development server
+1. Install Node.js v26.x and pnpm v11.x.
+2. Run `make install` (or `pnpm install`).
+3. Copy `.env.example` to `.env`. For local Supabase CLI development, set
+   `VITE_SUPABASE_URL=http://localhost:54321` and its local anon key.
+4. Set `DEPLOY_MODE=development`, then run `make dev` (or `pnpm dev`).
+
+The local Vite server is available at `http://localhost:5173`.
 
 ## Authentication (Cookie-Based Session)
 
@@ -102,39 +105,70 @@ When tokens change in Figma:
 
 The Figma source: [Q-atu Design System](https://www.figma.com/design/CdDUOKZHnmoPbvgxMolUNE/Q-atu?node-id=9-1370&m=dev&t=Ybulw0EgYe4IZW5j-1)
 
-## Containerization
+## Deployment (development server / production)
 
-The client runs in Docker for both development and production. Full guide: [`.docs/CONTAINERIZATION.md`](./.docs/CONTAINERIZATION.md).
-
-**Quick start (development):**
+Docker development uses `DEPLOY_MODE=development` and the local Supabase
+development project. Start the API and client stacks:
 
 ```bash
 cp .env.example .env
-# Ensure the api stack is running so /v1 reverse proxy can resolve:
-#   In a separate terminal: cd ../api && make docker-up-dev
+cd ../api && make docker-up-dev
+cd ../client
 make network
 make up-dev
 ```
 
-The client will be available at `http://localhost:5173`. Healthcheck: `curl http://localhost:5173/` returns the SPA.
-
-**Quick start (production):**
+For production, set `DEPLOY_MODE=production`, use Supabase Cloud values in the
+API and client configuration, and build the client with the correct public
+Vite values. The client image's Vite configuration is baked in at build time:
+GitHub repository variables or GitLab CI/CD variables `VITE_SUPABASE_URL` and
+`VITE_SUPABASE_ANON_KEY` must contain the Cloud project values. The published
+SPA uses `VITE_API_BASE_URL=/v1`;
+nginx routes that path to `qatu-api:3000` over `qatu-net`.
 
 ```bash
 make network
 make up-prod
 ```
 
-The client will be available at `http://localhost:8080`. Healthcheck: `curl http://localhost:8080/healthz` returns `ok`. The SPA reverse-proxies `/v1/*` to `api:3000` over the shared `qatu-net` external network.
+See [`.docs/CONTAINERIZATION.md`](./.docs/CONTAINERIZATION.md) for Docker
+prerequisites, networking, CI image publishing, and operational commands.
 
-**Images:**
+## Environment Variables Reference
 
-- `ghcr.io/jalau-capstones/qatu-client:latest` (GHCR, via GitHub Actions)
-- `$CI_REGISTRY_IMAGE:latest` (GitLab Container Registry, via GitLab CI)
+| Variable                 | Purpose                                           | Development value          | Production value                |
+| ------------------------ | ------------------------------------------------- | -------------------------- | ------------------------------- |
+| `DEPLOY_MODE`            | Selects the documented deployment configuration   | `development`              | `production`                    |
+| `VITE_API_BASE_URL`      | Browser-visible API base URL (baked into the SPA) | `http://localhost:3000/v1` | `/v1` (nginx proxy)             |
+| `VITE_SUPABASE_URL`      | Supabase Auth URL (baked into the SPA)            | `http://localhost:54321`   | `https://<project>.supabase.co` |
+| `VITE_SUPABASE_ANON_KEY` | Public Supabase anon key (baked into the SPA)     | Local project's anon key   | Cloud project's anon key        |
+| `CLIENT_DEV_PORT`        | Host port for the Docker Vite server              | `5173`                     | Not used                        |
+| `CLIENT_PORT`            | Host port for the production edge proxy           | Optional                   | `80` or configured ingress port |
 
-Publishing is triggered by pushing a `v*` tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`).
+`VITE_*` settings are build-time values. Setting them in a running container
+does not change an already-built SPA; rebuild and publish the image after
+changing them.
 
-See [`.docs/CONTAINERIZATION.md`](./.docs/CONTAINERIZATION.md) for prerequisites, the `/v1` reverse proxy, deferred DNS resolution, the three `VITE_API_BASE_URL` modes (dev/prod), and the "add a new service" checklist.
+## Secrets & Security Notes
+
+`VITE_SUPABASE_ANON_KEY` is public and is expected in the browser bundle.
+Never put `SUPABASE_SERVICE_ROLE_KEY`, `JWT_SECRET`, database credentials, or
+other backend secrets in client variables, build arguments, or the SPA image.
+Production uses Supabase Cloud; Supabase CLI URLs are for local development
+only.
+
+## Troubleshooting
+
+- **Nginx restarts on startup:** inspect `docker compose logs client`. The
+  `/v1` upstream is `qatu-api` on `qatu-net`; confirm both containers join
+  that network. The client no longer depends on `host.docker.internal`.
+- **Supabase initialization fails in the browser:** set both production
+  `VITE_SUPABASE_*` repository variables and rebuild the image.
+- **API calls fail after deployment:** confirm `VITE_API_BASE_URL=/v1` was
+  baked into the image and the API health endpoint is healthy.
+
+See [`.docs/TROUBLESHOOTING.md`](./.docs/TROUBLESHOOTING.md) for additional
+client issues.
 
 ## Documentation
 

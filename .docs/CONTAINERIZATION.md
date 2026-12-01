@@ -52,13 +52,12 @@ The client cares about **three key environment variables**:
 2. `CLIENT_DEV_PORT` — Host port mapped to container port `5173` in `docker-compose.dev.yml` (default: `5173`).
 3. `CLIENT_PORT` — Host port mapped to `lb` container port `80` in `docker-compose.prod.yml` (default: `8080`; recommended for production: `80`).
 
-### Deployment Modes for `VITE_API_BASE_URL`
+### `DEPLOY_MODE` and `VITE_API_BASE_URL`
 
-| Mode                        | When to use                      | `VITE_API_BASE_URL`        | Flow                                                                      |
-| --------------------------- | -------------------------------- | -------------------------- | ------------------------------------------------------------------------- |
-| **A — Dev (Host Vite)**     | You run `pnpm dev` on host       | `http://localhost:3000/v1` | Browser → host:3000 (API) directly                                        |
-| **B — Dev (Containerized)** | `make up-dev` with API container | `http://localhost:3000/v1` | Browser → host:3000 (API) directly                                        |
-| **C — Prod (Nginx SPA)**    | \make up-prod` (Nginx runtime)   | `/v1`                      | Browser → `lb:80` (`front-end`) → `client:8080` → `api:3000` (`qatu-net`) |
+| `DEPLOY_MODE` | When to use                          | `VITE_API_BASE_URL`        | Flow                                                            |
+| ------------- | ------------------------------------ | -------------------------- | --------------------------------------------------------------- |
+| `development` | Local Vite server, host or container | `http://localhost:3000/v1` | Browser → host API port                                         |
+| `production`  | Published nginx SPA image            | `/v1`                      | Browser → `lb` → client nginx → `qatu-api:3000` over `qatu-net` |
 
 > **Important:** `VITE_API_BASE_URL` is baked at **build time** during `pnpm build` (or `docker compose build`). Changing this variable in `.env` requires rebuilding the image (`make build` or `docker compose build --no-cache`).
 
@@ -70,12 +69,12 @@ apply:
 - **Dev (`pnpm dev` on host or in container):** Vite reads `.env` from the
   working directory. `docker-compose.dev.yml` also passes the vars through
   `environment:` so the containerized Vite process sees them.
-- **Prod build (nginx runtime stage):** `.env` is NOT copied into the Docker
-  build context (`.dockerignore` excludes it — secrets should never be
-  baked into images). The vars must be passed via `--build-arg`. The
-  `Dockerfile` declares `ARG VITE_SUPABASE_URL` and `ARG VITE_SUPABASE_ANON_KEY`,
-  and `docker-compose.prod.yml` forwards them from the host shell
-  (which reads `.env` automatically).
+- **Production image:** `.env` is not copied into the Docker build context.
+  The published-image workflows pass `VITE_SUPABASE_URL` and
+  `VITE_SUPABASE_ANON_KEY` as build arguments from CI variables. Configure
+  those CI variables (`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`) with
+  the Supabase Cloud project values. Runtime
+  environment variables cannot change the already-built SPA.
 
 **If a required `VITE_*` var is missing at build time, the SPA crashes with
 `supabaseKey is required` (or similar) at first load.**
@@ -105,7 +104,7 @@ curl -sf http://localhost:5173/ | grep '<div id="app">'
 
 Vite Hot Module Replacement (HMR) is active: edits to `src/**` on the host immediately reload in the browser through the bind mount.
 
-**Network requirement (`qatu-net`):** The client container joins `qatu-net` as an external network. This allows communication with other backend services (e.g. `api:3000`). If `qatu-net` does not exist, `make network` will create it automatically.
+**Network requirement (`qatu-net`):** The client container joins `qatu-net` as an external network. This allows communication with the API at `qatu-api:3000`. If `qatu-net` does not exist, `make network` will create it automatically.
 
 ### Daily development
 
@@ -161,14 +160,14 @@ Browser ──► host:${CLIENT_PORT:-8080} ──► lb:80 [front-end]
                                               ▼
                                         client:8080 [front-end, qatu-net]
                                           ├── /*     ──► Static SPA (/usr/share/nginx/html)
-                                          └── /v1/*  ──► api:3000 [qatu-net]
+                                          └── /v1/*  ──► qatu-api:3000 [qatu-net]
 ```
 
 ### Integration with API (`qatu-net`)
 
 1. **Shared Network:** The client joins `qatu-net` as `external: true`. Both the client container and the API container reside on this bridge network.
-2. **Reverse Proxy:** Nginx proxies `/v1/*` requests to `http://api:3000/*`, preserving `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, and `Cookie` headers (ADR-012 HttpOnly session cookies).
-3. **Deferred DNS Resolution:** Nginx is configured with Docker's embedded DNS (`resolver 127.0.0.11 valid=5s;`) and a dynamic upstream variable (`set $api_upstream http://api:3000;`). This defers DNS resolution to request time rather than config-parse time, guaranteeing the client container starts and remains healthy even if the API container is temporarily offline.
+2. **Reverse Proxy:** Nginx proxies `/v1/*` requests to `http://qatu-api:3000/*`, preserving `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, and `Cookie` headers (ADR-012 HttpOnly session cookies).
+3. **Deferred DNS Resolution:** Nginx is configured with Docker's embedded DNS (`resolver 127.0.0.11 valid=5s;`) and a dynamic upstream variable (`set $api_upstream http://qatu-api:3000;`). This defers DNS resolution to request time rather than config-parse time, guaranteeing the client container starts and remains healthy even if the API container is temporarily offline.
 4. **Resilience:** If the API is offline or restarting, requests to `/v1/*` return `502 Bad Gateway`, while `/` and `/healthz` continue serving normally. When the API returns online, requests succeed without requiring a client restart.
 
 ### Troubleshooting: 502 on `/v1/products`
@@ -179,7 +178,7 @@ If `/v1/products` returns HTTP 502, check:
    ```bash
    docker ps --format '{{.Names}}\t{{.Status}}' | grep api-1
    ```
-2. **Network connectivity:** Confirm both `client-client-1` and `api-api-1` are attached to `qatu-net`:
+2. **Network connectivity:** Confirm the client and API containers are attached to `qatu-net`:
    ```bash
    docker network inspect qatu-net --format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
    ```
@@ -289,11 +288,14 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec client wget
 
 ## Environment Variable Reference
 
-| Variable            | Default                    | Required in prod | Description                                                                  |
-| ------------------- | -------------------------- | ---------------- | ---------------------------------------------------------------------------- |
-| `VITE_API_BASE_URL` | `http://localhost:3000/v1` | yes (`/v1`)      | Build-time base URL baked into the Vite bundle for API calls.                |
-| `CLIENT_DEV_PORT`   | `5173`                     | no               | Host port mapped to Vite dev server in `docker-compose.dev.yml`.             |
-| `CLIENT_PORT`       | `8080`                     | yes (or `80`)    | Host port mapped to `lb` container (port `80`) in `docker-compose.prod.yml`. |
+| Variable                 | Default                    | Required in prod        | Description                          |
+| ------------------------ | -------------------------- | ----------------------- | ------------------------------------ |
+| `DEPLOY_MODE`            | `development`              | yes (`production`)      | Deployment configuration selection.  |
+| `VITE_API_BASE_URL`      | `http://localhost:3000/v1` | yes (`/v1`)             | Build-time browser API URL.          |
+| `VITE_SUPABASE_URL`      | Local Supabase URL         | yes (Cloud project URL) | Build-time Supabase Auth URL.        |
+| `VITE_SUPABASE_ANON_KEY` | Local anon key             | yes (Cloud anon key)    | Public build-time Supabase key.      |
+| `CLIENT_DEV_PORT`        | `5173`                     | no                      | Host port mapped to Vite dev server. |
+| `CLIENT_PORT`            | `8080`                     | yes (or `80`)           | Host port mapped to the edge proxy.  |
 
 ## CI/CD: Publishing Images
 
@@ -459,7 +461,10 @@ docker ps --filter name=qatu-client-local --format '{{.Status}}'
 docker stop qatu-client-local && docker rm qatu-client-local
 ```
 
-**Why this proves the deferred DNS fix works:** nginx resolves `api` at request time (via `resolver 127.0.0.11 valid=5s`). If we still used static upstream resolution (the Phase 1 behavior), the container would fail to start with `[emerg] host not found in upstream "api"`. The 502 response is the correct outcome when the upstream is absent.
+**Why this proves deferred DNS works:** nginx resolves `qatu-api` at request
+time (via `resolver 127.0.0.11 valid=5s`). If the API is absent, the client
+still starts and serves the SPA; API requests return 502 until the upstream is
+available.
 
 ### Scenario B — Client + api (end-to-end proxy)
 
