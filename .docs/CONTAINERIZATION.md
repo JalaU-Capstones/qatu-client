@@ -183,6 +183,17 @@ If `/v1/products` returns HTTP 502, check:
    docker network inspect qatu-net --format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
    ```
 
+### Troubleshooting: `Invalid URL` in browser API requests
+
+Production builds use the relative API base `/v1` so the browser sends requests
+through the same-origin nginx proxy. Passing a resulting path such as
+`/v1/products` to `new URL()` without a base throws `Failed to construct 'URL':
+Invalid URL`. The API client must resolve request URLs against
+`window.location.origin`; absolute development API URLs continue to resolve
+unchanged. Since `VITE_API_BASE_URL` is baked into the bundle at build time,
+rebuild and republish the client image after changing the client code or build
+argument.
+
 ---
 
 ## How to Add a New Service

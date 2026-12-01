@@ -67,6 +67,10 @@ const DEFAULT_BASE_URL =
     ? import.meta.env.VITE_API_BASE_URL
     : 'http://localhost:3000/v1';
 
+export function buildApiUrl(path, baseUrl = DEFAULT_BASE_URL) {
+  return new URL(`${baseUrl}${path}`, window.location.origin);
+}
+
 function getLocaleContext() {
   const locale = authStore.getLocale?.() || DEFAULT_LOCALE;
   const timeZone = authStore.getTimeZone?.() || detectBrowserTimeZone();
@@ -75,7 +79,7 @@ function getLocaleContext() {
 
 function createRequestContext(path) {
   const { locale, timeZone } = getLocaleContext();
-  const requestUrl = new URL(`${DEFAULT_BASE_URL}${path}`);
+  const requestUrl = buildApiUrl(path);
   return {
     url: requestUrl.toString(),
     headers: {

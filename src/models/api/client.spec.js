@@ -1,8 +1,20 @@
 import { authStore } from '../../store/authStore.js';
-import { apiFetch, createAuthStorage, PKCE_STORAGE_KEY_PATTERN, supabase } from './client.js';
+import {
+  apiFetch,
+  buildApiUrl,
+  createAuthStorage,
+  PKCE_STORAGE_KEY_PATTERN,
+  supabase,
+} from './client.js';
 
 describe('apiFetch', () => {
   let fetchSpy;
+
+  it('resolves a path-based API base against the current origin', () => {
+    expect(buildApiUrl('/products', '/v1').href).toBe(
+      new URL('/v1/products', window.location.origin).href
+    );
+  });
 
   beforeEach(() => {
     // Clear cookies
