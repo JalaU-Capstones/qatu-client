@@ -1,7 +1,10 @@
-const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:3000/v1';
-const PAGE_ORIGIN = globalThis.location?.origin || 'http://localhost';
+import { getRuntimeConfig } from '../config/runtimeConfig.js';
 
-const ASSET_ORIGIN = new URL(API_BASE_URL, PAGE_ORIGIN).origin;
+function getAssetOrigin() {
+  const apiBaseUrl = getRuntimeConfig('VITE_API_BASE_URL', 'http://localhost:3000/v1');
+  const pageOrigin = globalThis.location?.origin || 'http://localhost';
+  return new URL(apiBaseUrl, pageOrigin).origin;
+}
 
 /**
  * Returns the preferred product image URL, resolving backend-relative paths
@@ -21,7 +24,7 @@ export function getProductImageUrl(product) {
   if (!imagePath) return null;
 
   try {
-    return new URL(imagePath.trim(), `${ASSET_ORIGIN}/`).href;
+    return new URL(imagePath.trim(), `${getAssetOrigin()}/`).href;
   } catch {
     return null;
   }

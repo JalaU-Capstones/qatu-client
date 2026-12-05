@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 
+import { getRuntimeConfig } from '../../config/runtimeConfig.js';
 import { authStore } from '../../store/authStore.js';
 import { DEFAULT_LOCALE, detectBrowserTimeZone } from '../../utils/localeTimeZone.js';
 import { getCsrfToken, isCsrfExemptPath, isMutatingMethod } from './csrf.js';
@@ -50,8 +51,8 @@ export function createAuthStorage() {
  * `/auth/callback` and emits SIGNED_IN for the OAuth handoff.
  */
 export const supabase = createClient(
-  import.meta.env?.VITE_SUPABASE_URL || 'http://127.0.0.1:54321',
-  import.meta.env?.VITE_SUPABASE_ANON_KEY,
+  getRuntimeConfig('VITE_SUPABASE_URL', 'http://127.0.0.1:54321'),
+  getRuntimeConfig('VITE_SUPABASE_ANON_KEY'),
   {
     auth: {
       flowType: 'pkce',
@@ -62,10 +63,7 @@ export const supabase = createClient(
   }
 );
 
-const DEFAULT_BASE_URL =
-  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
-    ? import.meta.env.VITE_API_BASE_URL
-    : 'http://localhost:3000/v1';
+const DEFAULT_BASE_URL = getRuntimeConfig('VITE_API_BASE_URL', 'http://localhost:3000/v1');
 
 export function buildApiUrl(path, baseUrl = DEFAULT_BASE_URL) {
   return new URL(`${baseUrl}${path}`, window.location.origin);
