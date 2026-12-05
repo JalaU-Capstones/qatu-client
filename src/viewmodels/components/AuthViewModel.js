@@ -9,6 +9,15 @@ export const OAUTH_LOGIN_ERROR_MESSAGES = {
   oauth_timeout: 'El inicio de sesión tardó demasiado. Inténtalo de nuevo.',
 };
 
+function getSessionFromResponse(response) {
+  const user = response?.data?.user || response?.user || null;
+  return {
+    user,
+    profile: response?.data?.profile || response?.profile || user || null,
+    roles: response?.data?.roles || response?.roles || [],
+  };
+}
+
 /**
  * ViewModel for Authentication (Login and Register) component.
  * Manages mode switching ('login' vs 'register'), form states, validation,
@@ -165,40 +174,12 @@ export class AuthViewModel {
       this.onLogin({ ...this.loginData, email: rawEmail });
     }
 
-    if (this.authApi && typeof this.authApi.login === 'function') {
-      this.setLoading(true);
-      try {
-        const response = await this.authApi.login({
-          email: rawEmail,
-          password: rawPassword,
-        });
-        this.setLoading(false);
-
-        const user = response?.data?.user || response?.user || null;
-        const profile = response?.data?.profile || response?.profile || user || null;
-        const roles = response?.data?.roles || response?.roles || [];
-
-        if (this.authStore && typeof this.authStore.setSession === 'function') {
-          this.authStore.setSession({ user, profile, roles });
-        }
-
-        if (typeof this.onLoginSuccess === 'function') {
-          this.onLoginSuccess({ user, profile, roles, response });
-        }
-
-        if (typeof this.onNavigate === 'function') {
-          this.onNavigate('/');
-        }
-
-        return true;
-      } catch (err) {
-        this.setLoading(false);
-        this.setError(err.message || 'Error al iniciar sesión');
-        return false;
-      }
-    }
-
-    return true;
+    return this._submitAuthRequest(
+      'login',
+      { email: rawEmail, password: rawPassword },
+      this.onLoginSuccess,
+      'Error al iniciar sesión'
+    );
   }
 
   /**
@@ -211,24 +192,13 @@ export class AuthViewModel {
     const rawUsername = this.registerData.username ? this.registerData.username.trim() : '';
     const rawFullName = (this.registerData.full_name || this.registerData.name || '').trim();
     const rawEmail = (this.registerData.email || '').trim();
-
-    if (!rawFullName || !rawUsername || !rawEmail || !this.registerData.password) {
-      this.setError('Por favor completa todos los campos obligatorios.');
-      return false;
-    }
-
-    if (!/^[a-zA-Z0-9_]{3,30}$/.test(rawUsername)) {
-      this.setError('El nombre de usuario debe tener entre 3 y 30 caracteres alfanuméricos.');
-      return false;
-    }
-
-    if (this.registerData.password !== this.registerData.confirmPassword) {
-      this.setError('Las contraseñas no coinciden.');
-      return false;
-    }
-
-    if (!this.registerData.acceptTerms) {
-      this.setError('Debes aceptar los términos y condiciones.');
+    const validationError = this._registerValidationError({
+      rawUsername,
+      rawFullName,
+      rawEmail,
+    });
+    if (validationError) {
+      this.setError(validationError);
       return false;
     }
 
@@ -245,37 +215,46 @@ export class AuthViewModel {
       this.onRegister({ ...this.registerData, ...payload });
     }
 
-    if (this.authApi && typeof this.authApi.register === 'function') {
-      this.setLoading(true);
-      try {
-        const response = await this.authApi.register(payload);
-        this.setLoading(false);
+    return this._submitAuthRequest(
+      'register',
+      payload,
+      this.onRegisterSuccess,
+      'Error en el registro'
+    );
+  }
 
-        const user = response?.data?.user || response?.user || null;
-        const profile = response?.data?.profile || response?.profile || user || null;
-        const roles = response?.data?.roles || response?.roles || [];
-
-        if (this.authStore && typeof this.authStore.setSession === 'function') {
-          this.authStore.setSession({ user, profile, roles });
-        }
-
-        if (typeof this.onRegisterSuccess === 'function') {
-          this.onRegisterSuccess({ user, profile, roles, response });
-        }
-
-        if (typeof this.onNavigate === 'function') {
-          this.onNavigate('/');
-        }
-
-        return true;
-      } catch (err) {
-        this.setLoading(false);
-        this.setError(err.message || 'Error en el registro');
-        return false;
-      }
+  _registerValidationError({ rawUsername, rawFullName, rawEmail }) {
+    if (!rawFullName || !rawUsername || !rawEmail || !this.registerData.password) {
+      return 'Por favor completa todos los campos obligatorios.';
     }
+    if (!/^[a-zA-Z0-9_]{3,30}$/.test(rawUsername)) {
+      return 'El nombre de usuario debe tener entre 3 y 30 caracteres alfanuméricos.';
+    }
+    if (this.registerData.password !== this.registerData.confirmPassword) {
+      return 'Las contraseñas no coinciden.';
+    }
+    if (!this.registerData.acceptTerms) return 'Debes aceptar los términos y condiciones.';
+    return '';
+  }
 
-    return true;
+  async _submitAuthRequest(method, payload, onSuccess, fallbackMessage) {
+    if (!this.authApi || typeof this.authApi[method] !== 'function') return true;
+    this.setLoading(true);
+    try {
+      const response = await this.authApi[method](payload);
+      this.setLoading(false);
+      const session = getSessionFromResponse(response);
+      if (this.authStore && typeof this.authStore.setSession === 'function') {
+        this.authStore.setSession(session);
+      }
+      if (typeof onSuccess === 'function') onSuccess({ ...session, response });
+      if (typeof this.onNavigate === 'function') this.onNavigate('/');
+      return true;
+    } catch (err) {
+      this.setLoading(false);
+      this.setError(err.message || fallbackMessage);
+      return false;
+    }
   }
 
   /**

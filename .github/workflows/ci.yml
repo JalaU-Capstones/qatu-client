@@ -7,7 +7,7 @@
 #   3. test      – Jasmine browser tests (headless Chromium via Puppeteer)
 #   4. coverage  – Jasmine + nyc lcov report (coverage/ artifact)
 #   5. matrix    – Visual route/theme/viewport matrix
-#   6. sonarqube – SonarQube scan + quality gate (non-blocking, continue-on-error)
+#   6. sonarqube – SonarQube scan + blocking quality gate
 #
 # Triggers: push to main / develop / release/**, any PR, workflow_dispatch.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -273,7 +273,6 @@ jobs:
 
       - name: SonarQube Scan
         uses: sonarsource/sonarqube-scan-action@v6
-        continue-on-error: true
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
@@ -288,7 +287,6 @@ jobs:
 
       - name: SonarQube Quality Gate check
         uses: sonarsource/sonarqube-quality-gate-action@master
-        continue-on-error: true
         timeout-minutes: 5
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

@@ -1,5 +1,42 @@
 import { NavbarViewModel } from './NavbarViewModel.js';
 
+function setHeaderBrandOptions(viewModel, options) {
+  viewModel.logoText = options.logoText || "Q'atu";
+  viewModel.logoHref = options.logoHref || '/';
+  viewModel.navbarViewModel = options.navbarViewModel || new NavbarViewModel();
+  viewModel.cartCount = options.cartCount ?? 0;
+  viewModel.loginText = options.loginText || 'Iniciar sesión';
+  viewModel.loginHref = options.loginHref || '/login';
+  viewModel.user = options.user || null;
+  viewModel.isSeller = Boolean(options.isSeller);
+  viewModel.isAdmin = Boolean(options.isAdmin);
+  viewModel.theme = options.theme || 'system';
+}
+
+function setHeaderPrimaryActions(viewModel, options) {
+  viewModel.onLoginClick = options.onLoginClick || null;
+  viewModel.onCartClick = options.onCartClick || null;
+  viewModel.onLogoClick = options.onLogoClick || null;
+  viewModel.onProfileClick = options.onProfileClick || null;
+  viewModel.onOrdersClick = options.onOrdersClick || null;
+  viewModel.onConversations = options.onConversations || null;
+  viewModel.onSellerOrdersClick = options.onSellerOrdersClick || null;
+  viewModel.onSellerProductsClick = options.onSellerProductsClick || null;
+}
+
+function setHeaderSecondaryActions(viewModel, options) {
+  viewModel.onSellerApplyClick = options.onSellerApplyClick || null;
+  viewModel.onAdminSellerApplicationsClick = options.onAdminSellerApplicationsClick || null;
+  viewModel.onAdminReportsClick = options.onAdminReportsClick || null;
+  viewModel.onAdminAuditLogsClick = options.onAdminAuditLogsClick || null;
+  viewModel.onLogoutClick = options.onLogoutClick || null;
+  viewModel.onThemeToggleClick = options.onThemeToggleClick || null;
+  viewModel.categories = options.categories || [];
+  viewModel.onSearch = options.onSearch || null;
+  viewModel.onCategoryClick = options.onCategoryClick || null;
+  viewModel.onAdminCategoriesClick = options.onAdminCategoriesClick || null;
+}
+
 /**
  * ViewModel for Header component.
  * Coordinates logo, navigation, search/cart actions, and user session actions.
@@ -22,35 +59,10 @@ export class HeaderViewModel {
    * @param {Function} [options.onLogoutClick]
    */
   constructor(options = {}) {
-    this.logoText = options.logoText || "Q'atu";
-    this.logoHref = options.logoHref || '/';
-    this.navbarViewModel = options.navbarViewModel || new NavbarViewModel();
-    this.cartCount = options.cartCount ?? 0;
-    this.loginText = options.loginText || 'Iniciar sesión';
-    this.loginHref = options.loginHref || '/login';
-    this.user = options.user || null;
-    this.isSeller = Boolean(options.isSeller);
-    this.isAdmin = Boolean(options.isAdmin);
-    this.theme = options.theme || 'system';
-    this.onLoginClick = options.onLoginClick || null;
-    this.onCartClick = options.onCartClick || null;
-    this.onLogoClick = options.onLogoClick || null;
-    this.onProfileClick = options.onProfileClick || null;
-    this.onOrdersClick = options.onOrdersClick || null;
-    this.onConversations = options.onConversations || null;
-    this.onSellerOrdersClick = options.onSellerOrdersClick || null;
-    this.onSellerProductsClick = options.onSellerProductsClick || null;
-    this.onSellerApplyClick = options.onSellerApplyClick || null;
-    this.onAdminSellerApplicationsClick = options.onAdminSellerApplicationsClick || null;
-    this.onAdminReportsClick = options.onAdminReportsClick || null;
-    this.onAdminAuditLogsClick = options.onAdminAuditLogsClick || null;
-    this.onLogoutClick = options.onLogoutClick || null;
-    this.onThemeToggleClick = options.onThemeToggleClick || null;
-    this.categories = options.categories || [];
+    setHeaderBrandOptions(this, options);
+    setHeaderPrimaryActions(this, options);
+    setHeaderSecondaryActions(this, options);
     this.searchValue = '';
-    this.onSearch = options.onSearch || null;
-    this.onCategoryClick = options.onCategoryClick || null;
-    this.onAdminCategoriesClick = options.onAdminCategoriesClick || null;
     this.isDropdownOpen = false;
     this._listeners = new Set();
   }

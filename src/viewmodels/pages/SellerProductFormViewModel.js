@@ -68,7 +68,8 @@ export class SellerProductFormViewModel {
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
+      .replace(/^-/, '')
+      .replace(/-$/, '');
   }
 
   canSubmitForm() {
@@ -96,6 +97,18 @@ export class SellerProductFormViewModel {
 
   _validateForm() {
     const errors = {};
+    this._validateName(errors);
+    this._validateSlug(errors);
+    this._validatePrice(errors);
+    this._validateCategory(errors);
+    this._validateDescription(errors);
+    this._validateCurrency(errors);
+    this._validateStock(errors);
+    const parsedAttributes = this._parseAttributes(errors);
+    return { isValid: Object.keys(errors).length === 0, errors, parsedAttributes };
+  }
+
+  _validateName(errors) {
     const name = (this.form.name || '').trim();
     if (!name) {
       errors.name = 'El nombre es obligatorio.';
@@ -104,19 +117,26 @@ export class SellerProductFormViewModel {
     } else if (name.length > 200) {
       errors.name = 'El nombre no puede exceder 200 caracteres.';
     }
+    return name;
+  }
 
+  _validateSlug(errors) {
     const slug = (this.form.slug || '').trim();
     if (slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
       errors.slug = 'Usa minúsculas, números y guiones entre palabras.';
     }
+  }
 
+  _validatePrice(errors) {
     const price = Number(this.form.price);
     if (!this.form.price || String(this.form.price).trim() === '') {
       errors.price = 'El precio es obligatorio.';
     } else if (isNaN(price) || price <= 0) {
       errors.price = 'El precio debe ser mayor a 0.';
     }
+  }
 
+  _validateCategory(errors) {
     if (!this.form.categoryId || String(this.form.categoryId).trim() === '') {
       errors.categoryId = 'Selecciona una categoría.';
     } else if (
@@ -125,36 +145,41 @@ export class SellerProductFormViewModel {
     ) {
       errors.categoryId = 'Categoría no válida.';
     }
+  }
 
+  _validateDescription(errors) {
     if (this.form.description && this.form.description.length > 5000) {
       errors.description = 'La descripción no puede exceder 5000 caracteres.';
     }
+  }
 
+  _validateCurrency(errors) {
     const validCurrencies = ['USD', 'EUR', 'BOB', 'PEN', 'ARS', 'COP', 'MXN', 'BRL'];
     if (this.form.currency && !validCurrencies.includes(this.form.currency)) {
       errors.currency = 'Moneda no soportada.';
     }
+  }
 
+  _validateStock(errors) {
     const stock = Number(this.form.stock);
     if (this.form.stock !== '' && (isNaN(stock) || stock < 0 || !Number.isInteger(stock))) {
       errors.stock = 'El stock debe ser un entero mayor o igual a 0.';
     }
+  }
 
-    let parsedAttributes = {};
-    if (this.form.attributesText && this.form.attributesText.trim() !== '') {
-      try {
-        const parsed = JSON.parse(this.form.attributesText);
-        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-          errors.attributesText = 'JSON inválido';
-        } else {
-          parsedAttributes = parsed;
-        }
-      } catch {
+  _parseAttributes(errors) {
+    if (!this.form.attributesText || this.form.attributesText.trim() === '') return {};
+    try {
+      const parsed = JSON.parse(this.form.attributesText);
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
         errors.attributesText = 'JSON inválido';
+        return {};
       }
+      return parsed;
+    } catch {
+      errors.attributesText = 'JSON inválido';
+      return {};
     }
-
-    return { isValid: Object.keys(errors).length === 0, errors, parsedAttributes };
   }
 
   async submitForm() {
@@ -188,21 +213,27 @@ export class SellerProductFormViewModel {
       this.productSlug = res.data.slug;
       return { status: 'success', data: res.data };
     } catch (err) {
-      if (err.statusCode === 409 || err.code === 'SLUG_ALREADY_EXISTS') {
-        this.generalError = 'Ya existe un producto con ese nombre. Prueba con otro.';
-      } else if (err.statusCode === 400 && err.details && Array.isArray(err.details)) {
-        for (const detail of err.details) {
-          const field = detail.field === 'category_id' ? 'categoryId' : detail.field;
-          this.fieldErrors[field] = detail.message || 'Campo inválido';
-        }
-      } else {
-        this.generalError = err.message || 'Error al crear producto';
-      }
+      this._handleCreateError(err);
       return { status: 'error', error: err };
     } finally {
       this.isCreating = false;
       this._notify();
     }
+  }
+
+  _handleCreateError(error) {
+    if (error.statusCode === 409 || error.code === 'SLUG_ALREADY_EXISTS') {
+      this.generalError = 'Ya existe un producto con ese nombre. Prueba con otro.';
+      return;
+    }
+    if (error.statusCode === 400 && error.details && Array.isArray(error.details)) {
+      for (const detail of error.details) {
+        const field = detail.field === 'category_id' ? 'categoryId' : detail.field;
+        this.fieldErrors[field] = detail.message || 'Campo inválido';
+      }
+      return;
+    }
+    this.generalError = error.message || 'Error al crear producto';
   }
 
   async addFiles(files) {

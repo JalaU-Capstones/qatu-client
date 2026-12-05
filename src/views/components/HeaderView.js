@@ -481,70 +481,71 @@ export class HeaderView {
 
     const isAdmin = Boolean(vm.isAdmin);
     const effectiveIsSeller = !isAdmin && Boolean(vm.isSeller);
-    const existingOrdersLink = dropdown.querySelector('.q-header-orders-btn');
-    const existingApply = dropdown.querySelector('.q-header-seller-apply-btn');
-    const existingProducts = dropdown.querySelector('.q-header-seller-products-btn');
-    const existingSellerOrders = dropdown.querySelector('.q-header-seller-orders-btn');
-    const existingAdminReports = dropdown.querySelector('.q-header-admin-reports-btn');
-    const existingAdminLogs = dropdown.querySelector('.q-header-admin-logs-btn');
-    const existingAdminApps = dropdown.querySelector('.q-header-admin-applications-btn');
-    const existingAdminCategories = dropdown.querySelector('.q-header-admin-categories-btn');
-    const conversations = dropdown.querySelector('.q-header-conversations-btn');
-    const logoutBtn = dropdown.querySelector('.q-header-logout-btn');
-    const separator = dropdown.querySelector('.q-header-dropdown-separator');
-    const roleAnchor = existingAdminReports || separator || logoutBtn;
+    const items = this._getRoleBasedItems(dropdown);
+    this._syncOrdersLink(dropdown, items, isAdmin);
+    this._syncSellerLinks(dropdown, items, isAdmin, effectiveIsSeller);
+    this._syncAdminLinks(dropdown, items, isAdmin);
+  }
 
-    if (isAdmin) {
-      existingOrdersLink?.remove();
-    } else if (!existingOrdersLink) {
-      dropdown.insertBefore(this._createOrdersLink(), conversations || roleAnchor);
+  _getRoleBasedItems(dropdown) {
+    return {
+      orders: dropdown.querySelector('.q-header-orders-btn'),
+      apply: dropdown.querySelector('.q-header-seller-apply-btn'),
+      products: dropdown.querySelector('.q-header-seller-products-btn'),
+      sellerOrders: dropdown.querySelector('.q-header-seller-orders-btn'),
+      reports: dropdown.querySelector('.q-header-admin-reports-btn'),
+      logs: dropdown.querySelector('.q-header-admin-logs-btn'),
+      applications: dropdown.querySelector('.q-header-admin-applications-btn'),
+      categories: dropdown.querySelector('.q-header-admin-categories-btn'),
+      conversations: dropdown.querySelector('.q-header-conversations-btn'),
+      logout: dropdown.querySelector('.q-header-logout-btn'),
+      separator: dropdown.querySelector('.q-header-dropdown-separator'),
+    };
+  }
+
+  _syncOrdersLink(dropdown, items, isAdmin) {
+    const roleAnchor = items.reports || items.separator || items.logout;
+    if (isAdmin) items.orders?.remove();
+    else if (!items.orders) {
+      dropdown.insertBefore(this._createOrdersLink(), items.conversations || roleAnchor);
     }
+  }
 
+  _syncSellerLinks(dropdown, items, isAdmin, effectiveIsSeller) {
+    const roleAnchor = items.reports || items.separator || items.logout;
     if (effectiveIsSeller) {
-      existingApply?.remove();
-      if (!existingProducts) {
-        dropdown.insertBefore(this._createSellerProductsLink(), roleAnchor);
-      }
-      if (!existingSellerOrders) {
-        dropdown.insertBefore(this._createSellerOrdersLink(), roleAnchor);
-      }
-    } else {
-      existingProducts?.remove();
-      existingSellerOrders?.remove();
-      if (isAdmin) {
-        existingApply?.remove();
-      } else if (!existingApply) {
-        dropdown.insertBefore(this._createSellerApplyLink(), roleAnchor);
-      }
+      items.apply?.remove();
+      if (!items.products) dropdown.insertBefore(this._createSellerProductsLink(), roleAnchor);
+      if (!items.sellerOrders) dropdown.insertBefore(this._createSellerOrdersLink(), roleAnchor);
+      return;
     }
 
-    if (isAdmin) {
-      if (!existingAdminReports) {
-        dropdown.insertBefore(
-          this._createAdminReportsLink(),
-          existingAdminApps || existingAdminCategories || separator || logoutBtn
-        );
-      }
-      if (!existingAdminLogs) {
-        dropdown.insertBefore(
-          this._createAdminAuditLogsLink(),
-          existingAdminApps || existingAdminCategories || separator || logoutBtn
-        );
-      }
-      if (!existingAdminApps) {
-        dropdown.insertBefore(
-          this._createAdminSellerApplicationsLink(),
-          existingAdminCategories || separator || logoutBtn
-        );
-      }
-      if (!existingAdminCategories) {
-        dropdown.insertBefore(this._createAdminCategoriesLink(), separator || logoutBtn);
-      }
-    } else {
-      if (existingAdminReports) existingAdminReports.remove();
-      if (existingAdminLogs) existingAdminLogs.remove();
-      if (existingAdminApps) existingAdminApps.remove();
-      if (existingAdminCategories) existingAdminCategories.remove();
+    items.products?.remove();
+    items.sellerOrders?.remove();
+    if (isAdmin) items.apply?.remove();
+    else if (!items.apply) dropdown.insertBefore(this._createSellerApplyLink(), roleAnchor);
+  }
+
+  _syncAdminLinks(dropdown, items, isAdmin) {
+    if (!isAdmin) {
+      items.reports?.remove();
+      items.logs?.remove();
+      items.applications?.remove();
+      items.categories?.remove();
+      return;
+    }
+
+    const adminAnchor = items.applications || items.categories || items.separator || items.logout;
+    if (!items.reports) dropdown.insertBefore(this._createAdminReportsLink(), adminAnchor);
+    if (!items.logs) dropdown.insertBefore(this._createAdminAuditLogsLink(), adminAnchor);
+    if (!items.applications) {
+      dropdown.insertBefore(
+        this._createAdminSellerApplicationsLink(),
+        items.categories || items.separator || items.logout
+      );
+    }
+    if (!items.categories) {
+      dropdown.insertBefore(this._createAdminCategoriesLink(), items.separator || items.logout);
     }
   }
 
@@ -725,6 +726,15 @@ export class HeaderView {
     if (!this.element) return;
 
     const actionsWrapper = this.element.querySelector('.q-header-actions');
+    this._syncCartButton(vm, actionsWrapper);
+    this._syncThemeButton(vm);
+    this._syncUserActions(vm, actionsWrapper);
+    this._syncRoleBasedDropdownItems(vm);
+    this._syncNotificationsSlot(vm);
+    this._syncDropdownVisibility(vm);
+  }
+
+  _syncCartButton(vm, actionsWrapper) {
     let cartBtn = this.element.querySelector('.q-header-cart-btn');
     if (vm.isAdmin) {
       cartBtn?.remove();
@@ -754,91 +764,83 @@ export class HeaderView {
         badge.remove();
       }
     }
+  }
 
+  _syncThemeButton(vm) {
     const themeBtn = this.element.querySelector('.q-header-theme-btn');
-    if (themeBtn) {
-      themeBtn.innerHTML = this._getThemeIconSvg(vm.theme);
+    if (themeBtn) themeBtn.innerHTML = this._getThemeIconSvg(vm.theme);
+  }
+
+  _syncUserActions(vm, actionsWrapper) {
+    if (!actionsWrapper) return;
+    const existingLogin = actionsWrapper.querySelector('.q-header-login-btn');
+    const existingAvatarWrapper = actionsWrapper.querySelector('.q-header-avatar-wrapper');
+    const existingAvatar = actionsWrapper.querySelector('.q-header-avatar, .q-header-user-avatar');
+
+    if (vm.user) {
+      this._syncSignedInActions(vm, actionsWrapper, existingLogin, existingAvatarWrapper);
+      return;
+    }
+    existingAvatarWrapper?.remove();
+    if (!existingAvatarWrapper) existingAvatar?.remove();
+    if (!existingLogin) actionsWrapper.appendChild(this._createLoginButton());
+    else existingLogin.textContent = vm.loginText;
+  }
+
+  _syncSignedInActions(vm, actionsWrapper, existingLogin, existingAvatarWrapper) {
+    existingLogin?.remove();
+    if (!existingAvatarWrapper) {
+      actionsWrapper.appendChild(this._createUserAvatar(vm.user));
+      return;
     }
 
-    if (actionsWrapper) {
-      const existingLogin = actionsWrapper.querySelector('.q-header-login-btn');
-      const existingAvatarWrapper = actionsWrapper.querySelector('.q-header-avatar-wrapper');
-      const existingAvatar = actionsWrapper.querySelector(
-        '.q-header-avatar, .q-header-user-avatar'
-      );
+    this._syncAvatarLabels(vm, existingAvatarWrapper);
+    this._syncAvatarImage(vm.user, existingAvatarWrapper);
+  }
 
-      if (vm.user) {
-        if (existingLogin) existingLogin.remove();
-        if (!existingAvatarWrapper) {
-          actionsWrapper.appendChild(this._createUserAvatar(vm.user));
-        } else {
-          const nameSpan = existingAvatarWrapper.querySelector('.q-header-dropdown-name');
-          if (nameSpan) {
-            nameSpan.textContent = vm.user.full_name || vm.user.username || vm.user.email || '';
-          }
-          const roleBadge = existingAvatarWrapper.querySelector('.q-header-dropdown-role');
-          if (roleBadge) {
-            roleBadge.textContent = this._getDropdownRoleLabel(vm);
-          }
-          const emailSpan = existingAvatarWrapper.querySelector('.q-header-dropdown-email');
-          if (emailSpan) {
-            emailSpan.textContent = vm.user.email || '';
-          }
-          const avatarBtn = existingAvatarWrapper.querySelector('.q-header-user-avatar');
-          const avatarUrl =
-            vm.user.avatar_path || vm.user.avatarPath || vm.user.avatar_url || vm.user.avatarUrl;
-          if (avatarBtn) {
-            const existingImg = avatarBtn.querySelector('.q-header-avatar-img');
-            if (avatarUrl) {
-              if (existingImg) {
-                this._attachAvatarErrorFallback(existingImg);
-                existingImg.src = avatarUrl;
-              } else {
-                avatarBtn.innerHTML = '';
-                const img = document.createElement('img');
-                img.src = avatarUrl;
-                img.alt = vm.user.username || vm.user.full_name || 'Usuario';
-                img.className = 'q-header-avatar-img';
-                this._attachAvatarErrorFallback(img);
-                avatarBtn.appendChild(img);
-              }
-            } else if (existingImg) {
-              avatarBtn.innerHTML = `
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="q-header-avatar-placeholder">
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                  <circle cx="12" cy="7" r="4"></circle>
-                </svg>
-              `;
-            }
-          }
-        }
-      } else {
-        if (existingAvatarWrapper) existingAvatarWrapper.remove();
-        else if (existingAvatar) existingAvatar.remove();
-        if (!existingLogin) {
-          actionsWrapper.appendChild(this._createLoginButton());
-        } else {
-          existingLogin.textContent = vm.loginText;
-        }
-      }
+  _syncAvatarLabels(vm, wrapper) {
+    const nameSpan = wrapper.querySelector('.q-header-dropdown-name');
+    if (nameSpan)
+      nameSpan.textContent = vm.user.full_name || vm.user.username || vm.user.email || '';
+    const roleBadge = wrapper.querySelector('.q-header-dropdown-role');
+    if (roleBadge) roleBadge.textContent = this._getDropdownRoleLabel(vm);
+    const emailSpan = wrapper.querySelector('.q-header-dropdown-email');
+    if (emailSpan) emailSpan.textContent = vm.user.email || '';
+  }
+
+  _syncAvatarImage(user, wrapper) {
+    const avatarBtn = wrapper.querySelector('.q-header-user-avatar');
+    if (!avatarBtn) return;
+    const existingImg = avatarBtn.querySelector('.q-header-avatar-img');
+    const avatarUrl = user.avatar_path || user.avatarPath || user.avatar_url || user.avatarUrl;
+    if (avatarUrl && existingImg) {
+      this._attachAvatarErrorFallback(existingImg);
+      existingImg.src = avatarUrl;
+    } else if (avatarUrl) {
+      avatarBtn.innerHTML = '';
+      const img = document.createElement('img');
+      img.src = avatarUrl;
+      img.alt = user.username || user.full_name || 'Usuario';
+      img.className = 'q-header-avatar-img';
+      this._attachAvatarErrorFallback(img);
+      avatarBtn.appendChild(img);
+    } else if (existingImg) {
+      avatarBtn.innerHTML = `
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="q-header-avatar-placeholder">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+          <circle cx="12" cy="7" r="4"></circle>
+        </svg>
+      `;
     }
+  }
 
-    this._syncRoleBasedDropdownItems(vm);
-    this._syncNotificationsSlot(vm);
-
-    // Update dropdown visibility
+  _syncDropdownVisibility(vm) {
     const dropdown = this.element.querySelector('.q-header-dropdown');
     const avatarButton = this.element.querySelector('.q-header-user-avatar');
-    if (avatarButton) {
-      avatarButton.setAttribute('aria-expanded', String(vm.isDropdownOpen));
-    }
-    if (dropdown) {
-      if (vm.isDropdownOpen) {
-        dropdown.removeAttribute('hidden');
-      } else {
-        dropdown.setAttribute('hidden', '');
-      }
-    }
+    if (avatarButton) avatarButton.setAttribute('aria-expanded', String(vm.isDropdownOpen));
+    if (!dropdown) return;
+    if (vm.isDropdownOpen) dropdown.removeAttribute('hidden');
+    else dropdown.setAttribute('hidden', '');
   }
 
   /**

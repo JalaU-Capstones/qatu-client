@@ -464,7 +464,6 @@
   border: 1px solid var(--q-border-default);
   border-radius: calc(var(--q-radius-md, 6) * 1px);
   box-sizing: border-box;
-  field-sizing: content;
   font: inherit;
   resize: none;
   overflow-y: auto;

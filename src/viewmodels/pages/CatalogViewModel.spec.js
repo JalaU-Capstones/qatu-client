@@ -506,6 +506,7 @@ describe('CatalogViewModel', () => {
       viewModel.subscribe(listener);
 
       await Promise.all([viewModel.loadCategories(), viewModel.loadCategories()]);
+      await viewModel.loadCategories();
 
       expect(categoriesApi.getCategories).toHaveBeenCalledTimes(1);
       expect(viewModel.categories).toEqual(categories);

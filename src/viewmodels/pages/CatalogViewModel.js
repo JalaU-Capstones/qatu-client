@@ -74,6 +74,7 @@ export class CatalogViewModel {
     /** @type {string[]} Shown when a search or filter returns no products. */
     this.noResultsSuggestions = NO_RESULTS_SUGGESTIONS;
 
+    this._categoriesLoadStarted = false;
     this._categoriesPromise = null;
     this._requestId = 0;
     this._listeners = new Set();
@@ -179,7 +180,8 @@ export class CatalogViewModel {
    * @returns {Promise<void>}
    */
   loadCategories() {
-    if (!this._categoriesPromise) {
+    if (!this._categoriesLoadStarted) {
+      this._categoriesLoadStarted = true;
       this._categoriesPromise = this.categoriesApi
         .getCategories()
         .then(({ data }) => {

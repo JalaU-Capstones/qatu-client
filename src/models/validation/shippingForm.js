@@ -64,52 +64,72 @@ export function validateShippingForm(form = {}) {
   const errors = {};
 
   const fullName = clean(form.fullName);
-  if (fullName.length < SHIPPING_LIMITS.fullName.min) {
-    errors.fullName = 'Ingresa tu nombre completo.';
-  } else if (fullName.length > SHIPPING_LIMITS.fullName.max) {
-    errors.fullName = `El nombre no puede superar ${SHIPPING_LIMITS.fullName.max} caracteres.`;
-  }
-
+  validateTextLength(
+    fullName,
+    'fullName',
+    SHIPPING_LIMITS.fullName,
+    errors,
+    'Ingresa tu nombre completo.',
+    `El nombre no puede superar ${SHIPPING_LIMITS.fullName.max} caracteres.`
+  );
   if (!PHONE_PATTERN.test(clean(form.phone))) {
     errors.phone = 'Ingresa un teléfono válido (solo números, +, - y paréntesis).';
   }
 
   const street = clean(form.street);
-  if (street.length < SHIPPING_LIMITS.street.min) {
-    errors.street = `Ingresa tu dirección (mínimo ${SHIPPING_LIMITS.street.min} caracteres).`;
-  } else if (street.length > SHIPPING_LIMITS.street.max) {
-    errors.street = `La dirección no puede superar ${SHIPPING_LIMITS.street.max} caracteres.`;
-  }
-
+  validateTextLength(
+    street,
+    'street',
+    SHIPPING_LIMITS.street,
+    errors,
+    `Ingresa tu dirección (mínimo ${SHIPPING_LIMITS.street.min} caracteres).`,
+    `La dirección no puede superar ${SHIPPING_LIMITS.street.max} caracteres.`
+  );
   const city = clean(form.city);
-  if (city.length < SHIPPING_LIMITS.city.min) {
-    errors.city = 'Ingresa tu ciudad.';
-  } else if (city.length > SHIPPING_LIMITS.city.max) {
-    errors.city = `La ciudad no puede superar ${SHIPPING_LIMITS.city.max} caracteres.`;
-  }
-
+  validateTextLength(
+    city,
+    'city',
+    SHIPPING_LIMITS.city,
+    errors,
+    'Ingresa tu ciudad.',
+    `La ciudad no puede superar ${SHIPPING_LIMITS.city.max} caracteres.`
+  );
   if (!COUNTRIES.some((country) => country.code === clean(form.country).toUpperCase())) {
     errors.country = 'Selecciona un país.';
   }
 
-  if (clean(form.state).length > SHIPPING_LIMITS.state.max) {
-    errors.state = `No puede superar ${SHIPPING_LIMITS.state.max} caracteres.`;
-  }
-
+  validateOptionalTextLength(
+    clean(form.state),
+    'state',
+    SHIPPING_LIMITS.state.max,
+    errors,
+    `No puede superar ${SHIPPING_LIMITS.state.max} caracteres.`
+  );
   const postalCode = clean(form.postalCode ?? form.postal_code);
-  if (postalCode) {
-    if (postalCode.length > SHIPPING_LIMITS.postalCode.max) {
-      const msg = `El código postal no puede superar ${SHIPPING_LIMITS.postalCode.max} caracteres.`;
-      errors.postalCode = msg;
-      if ('postal_code' in form) errors.postal_code = msg;
-    } else if (!POSTAL_CODE_PATTERN.test(postalCode)) {
-      const msg = 'Ingresa un código postal válido.';
-      errors.postalCode = msg;
-      if ('postal_code' in form) errors.postal_code = msg;
-    }
-  }
-
+  validatePostalCode(postalCode, form, errors);
   return { isValid: Object.keys(errors).length === 0, errors };
+}
+
+function validateTextLength(value, field, limits, errors, tooShortMessage, tooLongMessage) {
+  if (value.length < limits.min) errors[field] = tooShortMessage;
+  else if (value.length > limits.max) errors[field] = tooLongMessage;
+}
+
+function validateOptionalTextLength(value, field, maximum, errors, tooLongMessage) {
+  if (value.length > maximum) errors[field] = tooLongMessage;
+}
+
+function validatePostalCode(postalCode, form, errors) {
+  if (!postalCode) return;
+  const errorMessage =
+    postalCode.length > SHIPPING_LIMITS.postalCode.max
+      ? `El código postal no puede superar ${SHIPPING_LIMITS.postalCode.max} caracteres.`
+      : !POSTAL_CODE_PATTERN.test(postalCode)
+        ? 'Ingresa un código postal válido.'
+        : '';
+  if (!errorMessage) return;
+  errors.postalCode = errorMessage;
+  if ('postal_code' in form) errors.postal_code = errorMessage;
 }
 
 // Optional fields left blank are omitted instead of sent as empty strings.
