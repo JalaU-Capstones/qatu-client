@@ -237,35 +237,39 @@ export class ModalView {
    */
   _onKeydown(e) {
     if (e.key === 'Escape') {
-      if (this.closeOnEsc) {
-        e.preventDefault();
-        this.close();
-      }
+      this._handleEscape(e);
       return;
     }
 
-    if (e.key === 'Tab') {
-      const focusables = this._getFocusables();
-      if (focusables.length === 0) {
-        e.preventDefault();
-        if (this._panel) this._panel.focus();
-        return;
-      }
+    if (e.key === 'Tab') this._trapTabFocus(e);
+  }
 
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
+  _handleEscape(event) {
+    if (!this.closeOnEsc) return;
+    event.preventDefault();
+    this.close();
+  }
 
-      if (e.shiftKey) {
-        if (document.activeElement === first || document.activeElement === this._panel) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else {
-        if (document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
+  _trapTabFocus(event) {
+    const focusables = this._getFocusables();
+    if (focusables.length === 0) {
+      event.preventDefault();
+      this._panel?.focus();
+      return;
     }
+
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey) this._focusPreviousTabStop(event, first, last);
+    else if (document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  _focusPreviousTabStop(event, first, last) {
+    if (document.activeElement !== first && document.activeElement !== this._panel) return;
+    event.preventDefault();
+    last.focus();
   }
 }

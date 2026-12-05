@@ -1,3 +1,22 @@
+function createValidationError(message) {
+  const error = new Error(message);
+  error.code = 'VALIDATION_ERROR';
+  return error;
+}
+
+function parseAttributes(rawAttributes) {
+  let attributes;
+  try {
+    attributes = JSON.parse(rawAttributes);
+  } catch {
+    throw createValidationError('attributes must be valid JSON');
+  }
+  if (typeof attributes !== 'object' || attributes === null || Array.isArray(attributes)) {
+    throw createValidationError('attributes must be a JSON object');
+  }
+  return attributes;
+}
+
 export class EditProductViewModel {
   /**
    * @param {Object} [options]
@@ -177,58 +196,50 @@ export class EditProductViewModel {
 
     const payload = {};
     const loaded = this.loadedProduct;
+    this._addNameUpdate(payload, loaded);
+    this._addDescriptionUpdate(payload, loaded);
+    this._addPriceUpdate(payload, loaded);
+    this._addStockUpdate(payload, loaded);
+    this._addCurrencyUpdate(payload, loaded);
+    this._addCategoryUpdate(payload, loaded);
+    this._addAttributesUpdate(payload, loaded);
 
-    // 1. name
-    const trimmedName = (this.form.name || '').trim();
-    if (trimmedName !== (loaded.name || '').trim()) {
-      payload.name = trimmedName;
-    }
-    if (trimmedName.length < 3 || trimmedName.length > 200) {
-      const err = new Error('El nombre debe tener entre 3 y 200 caracteres.');
-      err.code = 'VALIDATION_ERROR';
-      throw err;
-    }
+    return Object.keys(payload).length > 0 ? payload : null;
+  }
 
-    // 2. description
-    const trimmedDesc = (this.form.description ?? '').trim();
-    if (trimmedDesc.length > 5000) {
-      const err = new Error('La descripción no puede exceder 5,000 caracteres.');
-      err.code = 'VALIDATION_ERROR';
-      throw err;
+  _addNameUpdate(payload, loaded) {
+    const name = (this.form.name || '').trim();
+    if (name.length < 3 || name.length > 200) {
+      throw createValidationError('El nombre debe tener entre 3 y 200 caracteres.');
     }
-    const loadedDesc = (loaded.description ?? '').trim();
-    if (trimmedDesc !== loadedDesc) {
-      payload.description = trimmedDesc;
-    }
+    if (name !== (loaded.name || '').trim()) payload.name = name;
+  }
 
-    // 3. price
-    const numPrice = Number(this.form.price);
-    if (this.form.price === '' || Number.isNaN(numPrice) || numPrice < 0.01) {
-      const err = new Error('El precio debe ser mayor a 0.');
-      err.code = 'VALIDATION_ERROR';
-      throw err;
+  _addDescriptionUpdate(payload, loaded) {
+    const description = (this.form.description ?? '').trim();
+    if (description.length > 5000) {
+      throw createValidationError('La descripción no puede exceder 5,000 caracteres.');
     }
-    if (numPrice !== Number(loaded.price)) {
-      payload.price = numPrice;
-    }
+    if (description !== (loaded.description ?? '').trim()) payload.description = description;
+  }
 
-    // 4. stock
-    const numStock = Number(this.form.stock);
-    if (
-      this.form.stock === '' ||
-      Number.isNaN(numStock) ||
-      numStock < 0 ||
-      !Number.isInteger(numStock)
-    ) {
-      const err = new Error('El stock debe ser un número entero igual o mayor a 0.');
-      err.code = 'VALIDATION_ERROR';
-      throw err;
+  _addPriceUpdate(payload, loaded) {
+    const price = Number(this.form.price);
+    if (this.form.price === '' || Number.isNaN(price) || price < 0.01) {
+      throw createValidationError('El precio debe ser mayor a 0.');
     }
-    if (numStock !== Number(loaded.stock)) {
-      payload.stock = numStock;
-    }
+    if (price !== Number(loaded.price)) payload.price = price;
+  }
 
-    // 5. currency
+  _addStockUpdate(payload, loaded) {
+    const stock = Number(this.form.stock);
+    if (this.form.stock === '' || Number.isNaN(stock) || stock < 0 || !Number.isInteger(stock)) {
+      throw createValidationError('El stock debe ser un número entero igual o mayor a 0.');
+    }
+    if (stock !== Number(loaded.stock)) payload.stock = stock;
+  }
+
+  _addCurrencyUpdate(payload, loaded) {
     if (
       loaded.state !== 'published' &&
       this.form.currency &&
@@ -236,58 +247,25 @@ export class EditProductViewModel {
     ) {
       payload.currency = this.form.currency;
     }
+  }
 
-    // 6. category_id
-    const currentCategoryId = this.form.categoryId || '';
-    const loadedCategoryId = loaded.category_id || '';
-    if (!currentCategoryId) {
-      const err = new Error('Selecciona una categoría.');
-      err.code = 'VALIDATION_ERROR';
-      throw err;
+  _addCategoryUpdate(payload, loaded) {
+    const categoryId = this.form.categoryId || '';
+    if (!categoryId) throw createValidationError('Selecciona una categoría.');
+    const isKnownCategory =
+      this.categories.length === 0 ||
+      this.categories.some((category) => String(category.id) === String(categoryId));
+    if (!isKnownCategory) throw createValidationError('Selecciona una categoría válida.');
+    if (categoryId !== (loaded.category_id || '')) payload.category_id = categoryId;
+  }
+
+  _addAttributesUpdate(payload, loaded) {
+    const rawAttributes = (this.form.attributesText || '').trim();
+    if (!rawAttributes) return;
+    const attributes = parseAttributes(rawAttributes);
+    if (JSON.stringify(attributes) !== JSON.stringify(loaded.attributes || {})) {
+      payload.attributes = attributes;
     }
-    if (
-      this.categories.length > 0 &&
-      !this.categories.some((category) => String(category.id) === String(currentCategoryId))
-    ) {
-      const err = new Error('Selecciona una categoría válida.');
-      err.code = 'VALIDATION_ERROR';
-      throw err;
-    }
-    if (currentCategoryId !== loadedCategoryId) {
-      payload.category_id = currentCategoryId;
-    }
-
-    // 7. attributes
-    const rawAttrsText = (this.form.attributesText || '').trim();
-    const loadedAttrs = loaded.attributes || {};
-
-    if (rawAttrsText === '') {
-      // Empty text = "don't touch" (preserve existing attributes)
-    } else {
-      let parsed;
-      try {
-        parsed = JSON.parse(rawAttrsText);
-      } catch {
-        const err = new Error('attributes must be valid JSON');
-        err.code = 'VALIDATION_ERROR';
-        throw err;
-      }
-
-      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-        const err = new Error('attributes must be a JSON object');
-        err.code = 'VALIDATION_ERROR';
-        throw err;
-      }
-
-      const parsedJson = JSON.stringify(parsed);
-      const loadedJson = JSON.stringify(loadedAttrs);
-
-      if (parsedJson !== loadedJson) {
-        payload.attributes = parsed;
-      }
-    }
-
-    return Object.keys(payload).length > 0 ? payload : null;
   }
 
   /**

@@ -44,40 +44,26 @@ export function validateSellerApplicationForm(data = {}) {
     typeof data.custom_contact_email === 'string' ? data.custom_contact_email.trim() : '';
   const contactEmail = emailOption === 'custom' ? customEmail : accountEmail;
 
-  if (!businessName) {
-    errors.business_name = 'El nombre del negocio es obligatorio.';
-  } else if (businessName.length < BUSINESS_NAME_MIN || businessName.length > BUSINESS_NAME_MAX) {
-    errors.business_name = `El nombre del negocio debe tener entre ${BUSINESS_NAME_MIN} y ${BUSINESS_NAME_MAX} caracteres.`;
-  }
-
-  if (!businessDescription) {
-    errors.business_description = 'La descripción del negocio es obligatoria.';
-  } else if (
-    businessDescription.length < BUSINESS_DESC_MIN ||
-    businessDescription.length > BUSINESS_DESC_MAX
-  ) {
-    errors.business_description = `La descripción debe tener entre ${BUSINESS_DESC_MIN} y ${BUSINESS_DESC_MAX} caracteres.`;
-  }
-
-  if (phoneNumber) {
-    if (!/^\d+$/.test(phoneNumber) || phoneNumber.length > CONTACT_PHONE_MAX) {
-      errors.phone_number = `El teléfono debe contener solo números y no superar los ${CONTACT_PHONE_MAX} dígitos.`;
-    }
-    if (!/^\+\d{1,4}$/.test(countryCode)) {
-      errors.country_code = 'Selecciona un código de país válido.';
-    }
-  }
-
-  if (
-    !contactEmail ||
-    contactEmail.length > CONTACT_EMAIL_MAX ||
-    !EMAIL_PATTERN.test(contactEmail)
-  ) {
-    errors.contact_email =
-      emailOption === 'custom'
-        ? 'Ingresa un correo electrónico de contacto válido.'
-        : 'Tu cuenta debe tener un correo electrónico válido para usarlo como contacto.';
-  }
+  validateRequiredLength(
+    businessName,
+    'business_name',
+    BUSINESS_NAME_MIN,
+    BUSINESS_NAME_MAX,
+    'El nombre del negocio es obligatorio.',
+    `El nombre del negocio debe tener entre ${BUSINESS_NAME_MIN} y ${BUSINESS_NAME_MAX} caracteres.`,
+    errors
+  );
+  validateRequiredLength(
+    businessDescription,
+    'business_description',
+    BUSINESS_DESC_MIN,
+    BUSINESS_DESC_MAX,
+    'La descripción del negocio es obligatoria.',
+    `La descripción debe tener entre ${BUSINESS_DESC_MIN} y ${BUSINESS_DESC_MAX} caracteres.`,
+    errors
+  );
+  validateSellerPhone(phoneNumber, countryCode, errors);
+  validateSellerEmail(contactEmail, emailOption, errors);
 
   return {
     valid: Object.keys(errors).length === 0,
@@ -90,6 +76,37 @@ export function validateSellerApplicationForm(data = {}) {
       contact_email: contactEmail,
     },
   };
+}
+
+function validateRequiredLength(value, field, min, max, requiredMessage, lengthMessage, errors) {
+  if (!value) {
+    errors[field] = requiredMessage;
+    return;
+  }
+  if (value.length < min || value.length > max) errors[field] = lengthMessage;
+}
+
+function validateSellerPhone(phoneNumber, countryCode, errors) {
+  if (!phoneNumber) return;
+  if (!/^\d+$/.test(phoneNumber) || phoneNumber.length > CONTACT_PHONE_MAX) {
+    errors.phone_number = `El teléfono debe contener solo números y no superar los ${CONTACT_PHONE_MAX} dígitos.`;
+  }
+  if (!/^\+\d{1,4}$/.test(countryCode))
+    errors.country_code = 'Selecciona un código de país válido.';
+}
+
+function validateSellerEmail(contactEmail, emailOption, errors) {
+  if (
+    contactEmail &&
+    contactEmail.length <= CONTACT_EMAIL_MAX &&
+    EMAIL_PATTERN.test(contactEmail)
+  ) {
+    return;
+  }
+  errors.contact_email =
+    emailOption === 'custom'
+      ? 'Ingresa un correo electrónico de contacto válido.'
+      : 'Tu cuenta debe tener un correo electrónico válido para usarlo como contacto.';
 }
 
 /**

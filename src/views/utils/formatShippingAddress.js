@@ -14,12 +14,10 @@ export function formatShippingAddress(address) {
   if (typeof address !== 'object') return [];
 
   const lines = [];
-  if (address.full_name && String(address.full_name).trim()) {
-    lines.push({ line: String(address.full_name).trim(), className: 'name' });
-  }
-  if (address.street && String(address.street).trim()) {
-    lines.push({ line: String(address.street).trim(), className: 'street' });
-  }
+  const fullName = address.full_name ? String(address.full_name).trim() : '';
+  const street = address.street ? String(address.street).trim() : '';
+  if (fullName) lines.push({ line: fullName, className: 'name' });
+  if (street) lines.push({ line: street, className: 'street' });
 
   // City + State + Postal code on one line if any is present
   const cityLineParts = [

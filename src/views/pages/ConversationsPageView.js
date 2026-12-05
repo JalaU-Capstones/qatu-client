@@ -78,7 +78,7 @@ export class ConversationsPageView {
     container.appendChild(this.render());
     this._unsubscribe = this.viewModel.subscribe(() => this._update());
     this._update();
-    void this.viewModel.loadConversations();
+    this.viewModel.loadConversations();
     return this.element;
   }
 
@@ -400,7 +400,7 @@ export class ConversationsPageView {
     composer.className = 'q-conversations-chat__composer';
     composer.addEventListener('submit', (event) => {
       event.preventDefault();
-      void this.viewModel.sendMessage();
+      this.viewModel.sendMessage();
     });
 
     if (this.viewModel.sendError) {
@@ -427,7 +427,7 @@ export class ConversationsPageView {
     textarea.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
-        void this.viewModel.sendMessage();
+        this.viewModel.sendMessage();
       }
     });
 

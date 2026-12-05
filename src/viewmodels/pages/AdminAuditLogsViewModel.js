@@ -73,43 +73,41 @@ export class AdminAuditLogsViewModel {
         per_page: perPage,
       });
       if (requestId !== this._requestId) return;
-
-      const meta = response.meta || {};
-      const total = Number(meta.total);
-      const resolvedTotal = Number.isFinite(total) && total >= 0 ? total : 0;
-      const resolvedPerPage = Number(meta.per_page) || perPage;
-      const totalPages = Number(meta.total_pages);
-      this.logs = Array.isArray(response.data) ? response.data : [];
-      this.meta = {
-        page: Number(meta.page) || page,
-        per_page: resolvedPerPage,
-        total: resolvedTotal,
-        total_pages:
-          Number.isFinite(totalPages) && totalPages >= 0
-            ? totalPages
-            : resolvedTotal
-              ? Math.ceil(resolvedTotal / resolvedPerPage)
-              : 0,
-      };
-      this.isForbidden = false;
+      this._applyResponse(response, page, perPage);
     } catch (error) {
       if (requestId !== this._requestId) return;
-      this.logs = [];
-      this.meta = { page, per_page: perPage, total: 0, total_pages: 0 };
-      if (error?.statusCode === 403 || error?.code === 'FORBIDDEN') {
-        this.isForbidden = true;
-        this.errorMessage = '403 Forbidden: No tienes permisos de administrador para ver los logs.';
-      } else {
-        this.isForbidden = false;
-        this.errorMessage =
-          error?.message || 'No se pudieron cargar los registros de auditoría. Inténtalo de nuevo.';
-      }
+      this._applyLoadError(error, page, perPage);
     } finally {
       if (requestId === this._requestId) {
         this.isLoading = false;
         this._notify();
       }
     }
+  }
+
+  _applyResponse(response, page, perPage) {
+    const meta = response.meta || {};
+    const total = Number(meta.total);
+    const resolvedTotal = Number.isFinite(total) && total >= 0 ? total : 0;
+    const resolvedPerPage = Number(meta.per_page) || perPage;
+    const totalPages = Number(meta.total_pages);
+    this.logs = Array.isArray(response.data) ? response.data : [];
+    this.meta = {
+      page: Number(meta.page) || page,
+      per_page: resolvedPerPage,
+      total: resolvedTotal,
+      total_pages: resolveTotalPages(totalPages, resolvedTotal, resolvedPerPage),
+    };
+    this.isForbidden = false;
+  }
+
+  _applyLoadError(error, page, perPage) {
+    this.logs = [];
+    this.meta = { page, per_page: perPage, total: 0, total_pages: 0 };
+    this.isForbidden = error?.statusCode === 403 || error?.code === 'FORBIDDEN';
+    this.errorMessage = this.isForbidden
+      ? '403 Forbidden: No tienes permisos de administrador para ver los logs.'
+      : error?.message || 'No se pudieron cargar los registros de auditoría. Inténtalo de nuevo.';
   }
 
   async applyFilters(filters) {
@@ -143,4 +141,9 @@ export class AdminAuditLogsViewModel {
     if (!ALLOWED_PAGE_SIZES.has(perPage) || this.isLoading) return;
     await this.load(1, perPage);
   }
+}
+
+function resolveTotalPages(totalPages, total, perPage) {
+  if (Number.isFinite(totalPages) && totalPages >= 0) return totalPages;
+  return total ? Math.ceil(total / perPage) : 0;
 }

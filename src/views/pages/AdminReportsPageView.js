@@ -78,7 +78,7 @@ export class AdminReportsPageView {
     }
 
     this._update();
-    void this.viewModel.load();
+    this.viewModel.load();
     return this.element;
   }
 
@@ -127,7 +127,7 @@ export class AdminReportsPageView {
       rangeSelect.appendChild(node);
     }
     rangeSelect.addEventListener('change', () => {
-      void this.viewModel.setRange(rangeSelect.value);
+      this.viewModel.setRange(rangeSelect.value);
     });
     rangeGroup.append(rangeLabel, rangeSelect);
 
@@ -142,7 +142,7 @@ export class AdminReportsPageView {
       button.dataset.tab = tab.id;
       button.setAttribute('role', 'tab');
       button.addEventListener('click', () => {
-        void this.viewModel.selectTab(tab.id);
+        this.viewModel.selectTab(tab.id);
       });
       tabs.appendChild(button);
     }
@@ -191,7 +191,7 @@ export class AdminReportsPageView {
       const retry = el('button', 'q-btn q-btn--secondary q-reports-retry', 'Reintentar');
       retry.type = 'button';
       retry.addEventListener('click', () => {
-        void vm.load();
+        vm.load();
       });
       error.append(alert, retry);
     }

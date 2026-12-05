@@ -60,33 +60,13 @@ export function validateProfileUpdate(raw = {}) {
   const rawAvatar = typeof raw.avatar_path === 'string' ? raw.avatar_path.trim() : '';
   const hasLocale = raw.locale !== undefined && raw.locale !== null && String(raw.locale) !== '';
   const rawLocale = hasLocale ? String(raw.locale).trim() : '';
-
   const errors = {};
 
-  if (!fullName || fullName.length < FULL_NAME_MIN_LENGTH) {
-    errors.full_name = 'El nombre completo debe tener al menos 2 caracteres';
-  } else if (fullName.length > FULL_NAME_MAX_LENGTH) {
-    errors.full_name = 'El nombre completo no puede exceder 100 caracteres';
-  }
-
-  if (rawBio.length > BIO_MAX_LENGTH) {
-    errors.bio = 'La biografía no puede exceder 500 caracteres';
-  }
-
+  validateProfileName(fullName, errors);
+  if (rawBio.length > BIO_MAX_LENGTH) errors.bio = 'La biografía no puede exceder 500 caracteres';
   const avatarPathError = validateAvatarPath(rawAvatar);
-  if (avatarPathError) {
-    errors.avatar_path = avatarPathError;
-  }
-
-  if (hasLocale) {
-    if (
-      rawLocale.length < LOCALE_MIN_LENGTH ||
-      rawLocale.length > LOCALE_MAX_LENGTH ||
-      !LOCALE_PATTERN.test(rawLocale)
-    ) {
-      errors.locale = 'Idioma no válido';
-    }
-  }
+  if (avatarPathError) errors.avatar_path = avatarPathError;
+  if (hasLocale) validateProfileLocale(rawLocale, errors);
 
   const values = {
     full_name: fullName,
@@ -103,6 +83,20 @@ export function validateProfileUpdate(raw = {}) {
     errors,
     isValid: Object.keys(errors).length === 0,
   };
+}
+
+function validateProfileName(fullName, errors) {
+  if (!fullName || fullName.length < FULL_NAME_MIN_LENGTH) {
+    errors.full_name = 'El nombre completo debe tener al menos 2 caracteres';
+  } else if (fullName.length > FULL_NAME_MAX_LENGTH) {
+    errors.full_name = 'El nombre completo no puede exceder 100 caracteres';
+  }
+}
+
+function validateProfileLocale(locale, errors) {
+  const tooShort = locale.length < LOCALE_MIN_LENGTH;
+  const tooLong = locale.length > LOCALE_MAX_LENGTH;
+  if (tooShort || tooLong || !LOCALE_PATTERN.test(locale)) errors.locale = 'Idioma no válido';
 }
 
 /**

@@ -309,7 +309,7 @@ export class OrdersPageView {
         this._ratingData = null;
         this._ratingError = '';
         if (order.status === 'delivered') {
-          void this.ratingsService
+          this.ratingsService
             .getOrderRatingData(order)
             .then((data) => {
               if (this._ratingOrderId !== order.id) return;

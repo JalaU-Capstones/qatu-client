@@ -43,7 +43,7 @@ export class SellerApplyPageView {
       return this.element;
     }
 
-    void this.viewModel.loadStatus();
+    this.viewModel.loadStatus();
     return this.element;
   }
 
