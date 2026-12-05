@@ -166,6 +166,19 @@ describe('ConversationsPageView', () => {
     expect(conversationsApi.sendMessage).toHaveBeenCalledWith('conv-1', { content: 'Gracias' });
   });
 
+  it('resizes the composer textarea to fit its content', async () => {
+    await mountView();
+    await viewModel.selectConversation('conv-1');
+
+    const textarea = container.querySelector('.q-conversations-chat__composer textarea');
+    Object.defineProperty(textarea, 'scrollHeight', { configurable: true, value: 72 });
+    textarea.value = 'Primera línea\nSegunda línea';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(textarea.style.height).toBe('72px');
+    expect(viewModel.inputValue).toBe('Primera línea\nSegunda línea');
+  });
+
   it('preserves composer focus when sending triggers view-model notifications', async () => {
     await mountView();
     await viewModel.selectConversation('conv-1');

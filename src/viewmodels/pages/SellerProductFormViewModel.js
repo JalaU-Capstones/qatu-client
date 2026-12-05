@@ -68,7 +68,8 @@ export class SellerProductFormViewModel {
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
+      .replace(/^-/, '')
+      .replace(/-$/, '');
   }
 
   canSubmitForm() {

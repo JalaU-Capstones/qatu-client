@@ -120,6 +120,9 @@ export class ConversationsPageView {
 
     this._renderChat(chatPanel);
 
+    const textarea = chatPanel.querySelector('.q-conversations-chat__composer__input');
+    if (textarea) this._resizeComposerTextarea(textarea);
+
     if (hadFocus) {
       const next = chatPanel.querySelector('.q-conversations-chat__composer__input');
       if (next && !next.disabled) {
@@ -387,6 +390,11 @@ export class ConversationsPageView {
     return row;
   }
 
+  _resizeComposerTextarea(textarea) {
+    textarea.style.height = 'auto';
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }
+
   _renderComposer() {
     const composer = document.createElement('form');
     composer.className = 'q-conversations-chat__composer';
@@ -412,7 +420,10 @@ export class ConversationsPageView {
     textarea.value = this.viewModel.inputValue;
     textarea.disabled = this.viewModel.isSending;
     textarea.setAttribute('aria-label', 'Escribe un mensaje');
-    textarea.addEventListener('input', (event) => this.viewModel.setInputValue(event.target.value));
+    textarea.addEventListener('input', (event) => {
+      this.viewModel.setInputValue(event.target.value);
+      this._resizeComposerTextarea(textarea);
+    });
     textarea.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();

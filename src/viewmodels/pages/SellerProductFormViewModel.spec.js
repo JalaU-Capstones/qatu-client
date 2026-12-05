@@ -870,6 +870,7 @@ describe('SellerProductFormViewModel', () => {
       it('slugifies spaces, punctuation, accents and non-strings', () => {
         expect(vm._slugify('  Hola MÍ MUNDO!  ')).toBe('hola-mi-mundo');
         expect(vm._slugify('a  b / c')).toBe('a-b-c');
+        expect(vm._slugify('---Producto---')).toBe('producto');
         expect(vm._slugify('---')).toBe('');
         expect(vm._slugify(null)).toBe('');
         expect(vm._slugify(undefined)).toBe('');

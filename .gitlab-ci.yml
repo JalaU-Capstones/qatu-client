@@ -13,6 +13,7 @@ stages:
 
 variables:
   PNPM_CACHE_FOLDER: '$CI_PROJECT_DIR/.pnpm-store'
+  GIT_DEPTH: '0'
 
 cache:
   key:
@@ -127,7 +128,7 @@ sonarqube-check:
     name: sonarsource/sonar-scanner-cli:11
     entrypoint: ['']
   before_script: []
-  allow_failure: true
+  allow_failure: false
   needs:
     - job: coverage
       artifacts: true
@@ -148,7 +149,7 @@ sonarqube-quality-gate:
     name: sonarsource/sonar-scanner-cli:11
     entrypoint: ['']
   before_script: []
-  allow_failure: true
+  allow_failure: false
   needs:
     - job: sonarqube-check
     - job: coverage
