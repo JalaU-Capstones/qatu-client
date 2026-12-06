@@ -29,6 +29,18 @@ The script removes and recreates `.nyc_output/`, `.coverage-tmp/`, and `coverage
 - `0` — browser specs completed and the report was generated.
 - Nonzero — Vite instrumentation, browser tests, coverage collection, or report generation failed. Errors are surfaced to stderr.
 
+## `promote-lts.sh`
+
+Promotes the existing `DEV-<version>` manifest to `LTS-<version>` in the GitLab Container Registry and GHCR. It does not rebuild the image. When available, the GitLab `DEV-<version>` tag is the canonical source; GHCR is used only if that tag is unavailable. The registries may have different `DEV` digests when their build pipelines publish different platform sets; promotion does not assume those top-level digests are interchangeable.
+
+The script treats a target as already promoted when its top-level digest exactly matches the source, or when it is a one-entry manifest list whose only child digest exactly matches the source. This handles the single-manifest wrapper emitted by older `buildx imagetools create` behavior without accepting a different image or a list containing additional platform manifests. New single-manifest promotions use `--prefer-index=false` to preserve the source digest.
+
+Any other existing LTS digest is refused; there is no force override. `LTS_OUTAGE_NOTE` records an outage note but does not bypass digest checks.
+
+### Required environment
+
+`GITLAB_IMAGE`, `GITLAB_REGISTRY_USER`, `GITLAB_REGISTRY_PASSWORD`, `GHCR_USERNAME`, and `GHCR_TOKEN` are required. `VERSION`, `GITLAB_REGISTRY`, `GHCR_IMAGE`, and `LTS_OUTAGE_NOTE` are optional.
+
 ## `e2e-auth-cookies.mjs`
 
 Runs six browser scenarios against an already-running frontend and API to verify the HttpOnly-cookie authentication lifecycle. It creates a uniquely named test account through the API; logout clears the browser session, but the account record remains in the backend.
