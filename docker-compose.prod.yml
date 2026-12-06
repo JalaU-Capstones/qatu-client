@@ -15,11 +15,14 @@
 
 services:
   client:
-    image: registry.gitlab.com/jala-university1/cohort-5/es.cssd-245.ga.t2.26.m2/sd/group-b/grupo-2/client:latest
+    image: registry.gitlab.com/jala-university1/cohort-5/es.cssd-245.ga.t2.26.m2/sd/group-b/grupo-2/client:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       DEPLOY_MODE: production
       NODE_ENV: production
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/v1}
+      VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
+      VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/healthz']
       interval: 30s
