@@ -50,7 +50,9 @@ printf '%s' "$GITLAB_REGISTRY_PASSWORD" | docker login "$GITLAB_REGISTRY" --user
 printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
 
 digest_of() {
-  docker buildx imagetools inspect "$1" --format '{{.Digest}}' 2>/dev/null || true
+  image_ref="$1"
+  digest="$(docker buildx imagetools inspect "$image_ref" 2>/dev/null | awk '/^Digest:[[:space:]]*/ { print $2; exit }' || true)"
+  printf '%s\n' "$digest"
 }
 
 SOURCE="${GITLAB_IMAGE}:${DEV_TAG}"
