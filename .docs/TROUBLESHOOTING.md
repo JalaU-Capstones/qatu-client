@@ -121,14 +121,14 @@ the response is 404, the Vite proxy isn't forwarding to Supabase — restart
 
 ### Images return 404 in prod
 
-Check that `nginx/default.conf` has `/avatars/` and `/product-images/`
-proxy blocks pointing to the Supabase Storage host, and that the `client`
-container has `extra_hosts: host.docker.internal:...` if Supabase runs on
-the Docker host.
+Check that `SUPABASE_STORAGE_HOST` is set to the Supabase project hostname
+only (no scheme, port, or path). The runtime image validates the value and
+renders it into `nginx/default.conf.template` at startup. Inspect
+`docker compose logs client` for startup validation errors.
 
 ### Images return nginx's HTML 404 (`nginx/1.29.x`) instead of JSON
 
-Root cause: `nginx/default.conf` has a regex location for static assets
+Root cause: `nginx/default.conf.template` has a regex location for static assets
 (`location ~* \.(?:png|jpe?g|gif|webp|...)$`) that fires BEFORE the
 storage proxy prefix locations. In nginx, regex locations always win
 over prefix locations — the only exception is `^~`.

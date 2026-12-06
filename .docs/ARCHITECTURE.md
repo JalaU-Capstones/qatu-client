@@ -145,11 +145,13 @@ environment variable. To make those URLs render:
 
 - **Dev (`pnpm dev`)**: `vite.config.js` proxies `/avatars` and `/product-images`
   to `http://localhost:54321/storage/v1/object/public` (Supabase CLI on host).
-- **Prod (nginx)**: `nginx/default.conf` proxies `/avatars/` and
-  `/product-images/` to `https://hzvgpdvrtydwjctziqxx.supabase.co/storage/v1/object/public/`.
-  The route is part of the runtime image used by `docker-compose.prod.yml`.
-  HTTPS SNI and the upstream `Host` header are set for Supabase, while the
-  original query string is preserved.
+- **Prod (nginx)**: `nginx/default.conf.template` proxies `/avatars/` and
+  `/product-images/` to the host configured by `SUPABASE_STORAGE_HOST`.
+  `docker-compose.prod.yml` passes this hostname into the container, where
+  Nginx renders its config at startup. Set the hostname only (for example,
+  `<project-ref>.supabase.co`); the image rejects missing or malformed values.
+  HTTPS SNI, the upstream `Host` header, and the original query string are
+  preserved. Changing the upstream does not require rebuilding the image.
 
 > [!IMPORTANT]
 > The nginx proxy blocks for `/avatars/` and `/product-images/` MUST use

@@ -31,10 +31,12 @@ CMD ["pnpm", "dev", "--host", "0.0.0.0"]
 # ── Stage 4: runtime ────────────────────────────────────────────────────────
 FROM nginx:${NGINX_VERSION}-alpine AS runtime
 RUN apk add --no-cache jq
-COPY nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY --chmod=755 docker/05-validate-storage-host.sh /docker-entrypoint.d/05-validate-storage-host.sh
 COPY --chmod=755 docker/40-generate-config.sh /docker-entrypoint.d/40-generate-config.sh
-RUN mkdir -p /var/cache/nginx/{client_temp,proxy_temp,fastcgi_temp,uwsgi_temp,scgi_temp} \
-    && chown -R nginx:nginx /var/cache/nginx /var/run /var/log/nginx \
+RUN mkdir -p /etc/nginx/conf.d /var/cache/nginx/{client_temp,proxy_temp,fastcgi_temp,uwsgi_temp,scgi_temp} \
+    && rm -f /etc/nginx/conf.d/default.conf \
+    && chown -R nginx:nginx /etc/nginx/conf.d /var/cache/nginx /var/run /var/log/nginx \
     && touch /var/run/nginx.pid \
     && chown nginx:nginx /var/run/nginx.pid
 COPY --from=build --chown=nginx:nginx /app/dist /usr/share/nginx/html

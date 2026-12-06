@@ -55,7 +55,7 @@ server {
     # ADR-019: serve public Supabase Storage objects from the SPA origin.
     # ^~ keeps image paths from matching the static-asset regex above.
     location ^~ /avatars/ {
-        set $supabase_host hzvgpdvrtydwjctziqxx.supabase.co;
+        set $supabase_host ${SUPABASE_STORAGE_HOST};
         rewrite ^/avatars/(.*)$ /storage/v1/object/public/avatars/$1 break;
         proxy_pass https://$supabase_host$uri$is_args$args;
         proxy_http_version 1.1;
@@ -68,7 +68,7 @@ server {
     }
 
     location ^~ /product-images/ {
-        set $supabase_host hzvgpdvrtydwjctziqxx.supabase.co;
+        set $supabase_host ${SUPABASE_STORAGE_HOST};
         rewrite ^/product-images/(.*)$ /storage/v1/object/public/product-images/$1 break;
         proxy_pass https://$supabase_host$uri$is_args$args;
         proxy_http_version 1.1;

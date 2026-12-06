@@ -76,6 +76,12 @@ apply:
   the Supabase Cloud project values. Runtime
   environment variables cannot change the already-built SPA.
 
+The production image's `/avatars/` and `/product-images/` Nginx proxy target
+is different: `SUPABASE_STORAGE_HOST` is required at container startup,
+validated as a hostname, and substituted into the Nginx template. Set the
+hostname only (no scheme, port, or path). Changing it does not require a
+rebuild.
+
 **If a required `VITE_*` var is missing at build time, the SPA crashes with
 `supabaseKey is required` (or similar) at first load.**
 
@@ -149,6 +155,8 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/v1/products
 - **Restart policy:** `restart: unless-stopped`.
 - **No bind mounts:** Static production build copied from `build` stage into `/usr/share/nginx/html`.
 - **Build argument:** `VITE_API_BASE_URL=/v1` (baked at build time).
+- **Runtime setting:** `SUPABASE_STORAGE_HOST` is validated and rendered into
+  the Nginx config at startup; production Compose requires it.
 
 ### Edge Load Balancer & Network Topology (`front-end` + `qatu-net`)
 
@@ -305,6 +313,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec client wget
 | `VITE_API_BASE_URL`      | `http://localhost:3000/v1` | yes (`/v1`)             | Build-time browser API URL.          |
 | `VITE_SUPABASE_URL`      | Local Supabase URL         | yes (Cloud project URL) | Build-time Supabase Auth URL.        |
 | `VITE_SUPABASE_ANON_KEY` | Local anon key             | yes (Cloud anon key)    | Public build-time Supabase key.      |
+| `SUPABASE_STORAGE_HOST`  | not used by Vite           | yes                     | Runtime Supabase Storage hostname.   |
 | `CLIENT_DEV_PORT`        | `5173`                     | no                      | Host port mapped to Vite dev server. |
 | `CLIENT_PORT`            | `8080`                     | yes (or `80`)           | Host port mapped to the edge proxy.  |
 
@@ -449,14 +458,15 @@ Proves the SPA is served correctly and the `/v1` reverse proxy is wired but unre
 # 1. Ensure the shared network exists (idempotent)
 docker network inspect qatu-net >/dev/null 2>&1 || docker network create qatu-net
 
-# 2. Build the runtime image with the PROD base URL baked in
+# 2. Build the runtime image with the PROD API base URL baked in
 #    (MUST pass --build-arg VITE_API_BASE_URL=/v1 — the dev default is
 #    http://localhost:3000/v1, which would bypass the /v1 proxy)
 docker build --target runtime --build-arg VITE_API_BASE_URL=/v1 -t qatu-client:local-prod .
 
-# 3. Run it (no api container on qatu-net yet)
+# 3. Run it with a runtime-only Supabase Storage hostname (no api container on qatu-net yet)
 docker run -d --name qatu-client-local \
   --network qatu-net \
+  -e SUPABASE_STORAGE_HOST=your-project.supabase.co \
   -p 8080:8080 \
   qatu-client:local-prod
 
@@ -488,10 +498,11 @@ cd ../api
 make docker-up-dev    # or docker-up-prod for a prod-like run
 cd -
 
-# 2. Build + run the client image (same as Scenario A steps 1–3)
+# 2. Build + run the client image (same as Scenario A, with the storage host set at runtime)
 docker build --target runtime --build-arg VITE_API_BASE_URL=/v1 -t qatu-client:local-prod .
 docker run -d --name qatu-client-local \
   --network qatu-net \
+  -e SUPABASE_STORAGE_HOST=your-project.supabase.co \
   -p 8080:8080 \
   qatu-client:local-prod
 
@@ -519,7 +530,7 @@ cd ../api && make docker-down && cd -
 ## Reference
 
 - **Dockerfile:** `./Dockerfile` (four stages: deps → build → development → runtime)
-- **Nginx config:** `./nginx/lb.conf` (edge load balancer on :80), `./nginx/default.conf` (SPA fallback, asset caching, /healthz, /v1 reverse proxy)
+- **Nginx config:** `./nginx/lb.conf` (edge load balancer on :80), `./nginx/default.conf.template` (SPA fallback, asset caching, /healthz, /v1 and storage proxy routes)
 - **Compose files:** `./docker-compose.yml`, `./docker-compose.dev.yml`, `./docker-compose.prod.yml`
 - **CI workflows:** `.github/workflows/publish-image.yml`, `.gitlab-ci.yml` (`publish:image` job)
 - **Design docs:** [SP-16: Containerization Strategy](../../Methodology/Spikes-and-PoC/SP-16-Containerization), [ADR-016: Containerization Architecture](../../Architecture/ADR/ADR-016-Containerization)

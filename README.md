@@ -125,6 +125,10 @@ GitHub repository variables or GitLab CI/CD variables `VITE_SUPABASE_URL` and
 `VITE_SUPABASE_ANON_KEY` must contain the Cloud project values. The published
 SPA uses `VITE_API_BASE_URL=/v1`;
 nginx routes that path to `qatu-api:3000` over `qatu-net`.
+Set `SUPABASE_STORAGE_HOST` to the hostname from the Supabase project URL
+(hostname only, with no scheme, port, or path). The runtime image validates
+this value and renders the storage proxy config at container startup, so the
+upstream can be changed without rebuilding the image.
 
 ```bash
 make network
@@ -142,12 +146,14 @@ prerequisites, networking, CI image publishing, and operational commands.
 | `VITE_API_BASE_URL`      | Browser-visible API base URL (baked into the SPA) | `http://localhost:3000/v1` | `/v1` (nginx proxy)             |
 | `VITE_SUPABASE_URL`      | Supabase Auth URL (baked into the SPA)            | `http://localhost:54321`   | `https://<project>.supabase.co` |
 | `VITE_SUPABASE_ANON_KEY` | Public Supabase anon key (baked into the SPA)     | Local project's anon key   | Cloud project's anon key        |
+| `SUPABASE_STORAGE_HOST`  | Runtime Nginx storage-proxy hostname              | Not used                   | `<project-ref>.supabase.co`     |
 | `CLIENT_DEV_PORT`        | Host port for the Docker Vite server              | `5173`                     | Not used                        |
 | `CLIENT_PORT`            | Host port for the production edge proxy           | Optional                   | `80` or configured ingress port |
 
 `VITE_*` settings are build-time values. Setting them in a running container
 does not change an already-built SPA; rebuild and publish the image after
-changing them.
+changing them. `SUPABASE_STORAGE_HOST` is runtime-only and can be changed
+without rebuilding the image.
 
 ## Secrets & Security Notes
 
@@ -166,6 +172,8 @@ only.
   `VITE_SUPABASE_*` repository variables and rebuild the image.
 - **API calls fail after deployment:** confirm `VITE_API_BASE_URL=/v1` was
   baked into the image and the API health endpoint is healthy.
+- **Image proxy container exits at startup:** set `SUPABASE_STORAGE_HOST` to
+  the Supabase project hostname only (no `https://`, port, or path).
 
 See [`.docs/TROUBLESHOOTING.md`](./.docs/TROUBLESHOOTING.md) for additional
 client issues.
