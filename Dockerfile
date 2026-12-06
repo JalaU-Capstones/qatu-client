@@ -14,26 +14,11 @@ USER node
 RUN pnpm install --frozen-lockfile
 
 # ── Stage 2: build ──────────────────────────────────────────────────────────
+# VITE_API_BASE_URL, VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY are injected
+# at container startup into /usr/share/nginx/html/config.js instead of being
+# baked into the Vite bundle.
 FROM deps AS build
 COPY --chown=node:node . .
-
-# Vite bakes import.meta.env.VITE_* at build time. Values MUST be passed as
-# build args — `.env` is excluded from the build context by .dockerignore
-# (secrets should never be baked into images).
-#
-# Only PUBLIC vars belong here:
-#   - VITE_API_BASE_URL    → '/v1' in prod (nginx proxy) or 'http://...' in dev
-#   - VITE_SUPABASE_URL    → Supabase API origin (reachable from the browser)
-#   - VITE_SUPABASE_ANON_KEY → public anon key (shipped in every Supabase SPA)
-#
-# NEVER add SUPABASE_SERVICE_ROLE_KEY, JWT_SECRET, or GOOGLE_CLIENT_SECRET
-# here — those are backend-only and must never appear in a frontend bundle.
-ARG VITE_API_BASE_URL=/v1
-ARG VITE_SUPABASE_URL
-ARG VITE_SUPABASE_ANON_KEY
-ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
-    VITE_SUPABASE_URL=${VITE_SUPABASE_URL} \
-    VITE_SUPABASE_ANON_KEY=${VITE_SUPABASE_ANON_KEY}
 RUN pnpm build
 
 # ── Stage 3: development ────────────────────────────────────────────────────
@@ -45,9 +30,13 @@ CMD ["pnpm", "dev", "--host", "0.0.0.0"]
 
 # ── Stage 4: runtime ────────────────────────────────────────────────────────
 FROM nginx:${NGINX_VERSION}-alpine AS runtime
-COPY nginx/default.conf /etc/nginx/conf.d/default.conf
-RUN mkdir -p /var/cache/nginx/{client_temp,proxy_temp,fastcgi_temp,uwsgi_temp,scgi_temp} \
-    && chown -R nginx:nginx /var/cache/nginx /var/run /var/log/nginx \
+RUN apk add --no-cache jq
+COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY --chmod=755 docker/05-validate-storage-host.sh /docker-entrypoint.d/05-validate-storage-host.sh
+COPY --chmod=755 docker/40-generate-config.sh /docker-entrypoint.d/40-generate-config.sh
+RUN mkdir -p /etc/nginx/conf.d /var/cache/nginx/{client_temp,proxy_temp,fastcgi_temp,uwsgi_temp,scgi_temp} \
+    && rm -f /etc/nginx/conf.d/default.conf \
+    && chown -R nginx:nginx /etc/nginx/conf.d /var/cache/nginx /var/run /var/log/nginx \
     && touch /var/run/nginx.pid \
     && chown nginx:nginx /var/run/nginx.pid
 COPY --from=build --chown=nginx:nginx /app/dist /usr/share/nginx/html

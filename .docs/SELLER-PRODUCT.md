@@ -59,7 +59,8 @@ FORBIDDEN`.
   Empty → Supabase direct URL. Set → SPA-origin URL (requires nginx proxy,
   ADR-019 Phase 2, now shipped on the client).
 - See `.docs/STORAGE.md` (in the API repo) for the full pattern.
-- Frontend nginx proxy (`client/nginx/default.conf`):
+- Frontend nginx proxy (`client/nginx/default.conf.template`), rendered at
+  container startup using `SUPABASE_STORAGE_HOST`:
   `location ^~ /product-images/` and `location ^~ /avatars/` forward to
   Supabase Storage. The `^~` modifier is critical — without it, the regex
   asset location swallows `.webp`/`.png` requests before the proxy runs.

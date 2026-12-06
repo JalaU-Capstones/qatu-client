@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 
+import { getRuntimeConfig } from '../../config/runtimeConfig.js';
 import { authStore } from '../../store/authStore.js';
 import { DEFAULT_LOCALE, detectBrowserTimeZone } from '../../utils/localeTimeZone.js';
 import { getCsrfToken, isCsrfExemptPath, isMutatingMethod } from './csrf.js';
@@ -50,8 +51,8 @@ export function createAuthStorage() {
  * `/auth/callback` and emits SIGNED_IN for the OAuth handoff.
  */
 export const supabase = createClient(
-  import.meta.env?.VITE_SUPABASE_URL || 'http://127.0.0.1:54321',
-  import.meta.env?.VITE_SUPABASE_ANON_KEY,
+  getRuntimeConfig('VITE_SUPABASE_URL', 'http://127.0.0.1:54321'),
+  getRuntimeConfig('VITE_SUPABASE_ANON_KEY'),
   {
     auth: {
       flowType: 'pkce',
@@ -62,10 +63,7 @@ export const supabase = createClient(
   }
 );
 
-const DEFAULT_BASE_URL =
-  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
-    ? import.meta.env.VITE_API_BASE_URL
-    : 'http://localhost:3000/v1';
+const DEFAULT_BASE_URL = getRuntimeConfig('VITE_API_BASE_URL', 'http://localhost:3000/v1');
 
 export function buildApiUrl(path, baseUrl = DEFAULT_BASE_URL) {
   return new URL(`${baseUrl}${path}`, window.location.origin);
@@ -138,62 +136,63 @@ export async function apiFetch(path, options = {}) {
   const url = requestContext.url;
   const method = (rest.method || 'GET').toUpperCase();
   const isFormData = typeof FormData !== 'undefined' && rest.body instanceof FormData;
+  const finalHeaders = buildRequestHeaders(
+    path,
+    method,
+    isFormData,
+    requestContext.headers,
+    headers
+  );
+  const response = await sendRequest(url, rest, method, finalHeaders);
 
+  if (response.status !== 401 || isCsrfExemptPath(path)) return response;
+  return handleUnauthorizedResponse({ response, path, url, rest, method, finalHeaders });
+}
+
+function buildRequestHeaders(path, method, isFormData, contextHeaders, headers) {
   const finalHeaders = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-    ...requestContext.headers,
+    ...contextHeaders,
     ...(headers || {}),
   };
+  addCsrfHeader(finalHeaders, path, method);
+  return finalHeaders;
+}
 
-  if (isMutatingMethod(method) && !isCsrfExemptPath(path)) {
-    const csrf = getCsrfToken();
-    if (csrf) finalHeaders['X-CSRF-Token'] = csrf;
-  }
+function addCsrfHeader(headers, path, method) {
+  if (!isMutatingMethod(method) || isCsrfExemptPath(path)) return;
+  const csrf = getCsrfToken();
+  if (csrf) headers['X-CSRF-Token'] = csrf;
+}
 
-  const response = await fetch(url, {
+function sendRequest(url, rest, method, headers) {
+  return fetch(url, {
     ...rest,
     method,
-    headers: finalHeaders,
+    headers,
     credentials: 'include',
   });
+}
 
-  if (response.status !== 401) {
-    return response;
-  }
-
-  const isAuthPath = isCsrfExemptPath(path);
-  if (isAuthPath) {
-    return response;
-  }
-
+async function handleUnauthorizedResponse({ response, path, url, rest, method, finalHeaders }) {
   const cloned = response.clone();
   const errBody = await cloned.json().catch(() => ({}));
-  const code = errBody?.error?.code;
+  if (errBody?.error?.code !== 'REFRESH_REQUIRED') return _handleHardAuthFailure();
 
-  if (code === 'REFRESH_REQUIRED') {
-    let refreshResponse;
-    try {
-      refreshResponse = await _refreshSession();
-    } catch {
-      refreshResponse = null;
-    }
+  const refreshed = await tryRefreshSession();
+  if (!refreshed) return _handleHardAuthFailure();
 
-    if (refreshResponse && refreshResponse.ok) {
-      const retryHeaders = { ...finalHeaders };
-      if (isMutatingMethod(method) && !isCsrfExemptPath(path)) {
-        const freshCsrf = getCsrfToken();
-        if (freshCsrf) retryHeaders['X-CSRF-Token'] = freshCsrf;
-      }
-      const retried = await fetch(url, {
-        ...rest,
-        method,
-        headers: retryHeaders,
-        credentials: 'include',
-      });
-      if (retried.status !== 401) return retried;
-      return _handleHardAuthFailure();
-    }
+  const retryHeaders = { ...finalHeaders };
+  addCsrfHeader(retryHeaders, path, method);
+  const retried = await sendRequest(url, rest, method, retryHeaders);
+  return retried.status === 401 ? _handleHardAuthFailure() : retried;
+}
+
+async function tryRefreshSession() {
+  try {
+    const response = await _refreshSession();
+    return Boolean(response?.ok);
+  } catch {
+    return false;
   }
-
-  return _handleHardAuthFailure();
 }

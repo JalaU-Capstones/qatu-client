@@ -54,22 +54,39 @@ export class ProductCard {
     const card = document.createElement('article');
     card.className = `product-card product-card--${this.variant}`;
     card.setAttribute('role', 'listitem');
-
     card.appendChild(this._renderImage());
+    card.appendChild(this._renderBody());
+    const footer = this._renderFooter({ hasPrice: this._hasPrice() });
+    if (footer.childNodes.length > 0) card.appendChild(footer);
+    return card;
+  }
 
+  _renderBody() {
     const body = document.createElement('div');
     body.className = 'product-card__body';
+    this._appendCategory(body);
 
+    const titlePrice = this._renderTitlePrice();
+    const rating = this._renderRating();
+    if (rating && this.variant !== 'featured') body.appendChild(rating);
+    if (titlePrice.childNodes.length > 0) body.appendChild(titlePrice);
+    if (rating && this.variant === 'featured') body.appendChild(rating);
+    if (this.variant === 'seller') body.appendChild(this._renderSellerControls());
+    return body;
+  }
+
+  _appendCategory(body) {
     const categoryName = this.product.category?.name;
     const sellerLine =
       this.variant === 'featured' ? this._getSellerLine(categoryName) : categoryName;
-    if (sellerLine) {
-      const category = document.createElement('p');
-      category.className = 'product-card__category';
-      category.textContent = sellerLine;
-      body.appendChild(category);
-    }
+    if (!sellerLine) return;
+    const category = document.createElement('p');
+    category.className = 'product-card__category';
+    category.textContent = sellerLine;
+    body.appendChild(category);
+  }
 
+  _renderTitlePrice() {
     const titlePrice = document.createElement('div');
     titlePrice.className = 'product-card__title-price';
     if (this.product.name) {
@@ -80,56 +97,41 @@ export class ProductCard {
       title.appendChild(this._wrapWithViewLink(titleContent));
       titlePrice.appendChild(title);
     }
-
-    let rating = null;
-    if (
-      this.product.average_rating !== undefined &&
-      this.product.average_rating !== null &&
-      this.product.average_rating !== ''
-    ) {
-      const ratingValue = Number(this.product.average_rating);
-      if (Number.isFinite(ratingValue)) {
-        rating = document.createElement('p');
-        rating.className = 'product-card__rating';
-
-        const value = document.createElement('span');
-        value.textContent = ratingValue.toFixed(1);
-        const star = document.createElement('span');
-        star.textContent = '★';
-        star.setAttribute('aria-hidden', 'true');
-        const count = document.createElement('span');
-        count.textContent = `(${Number(this.product.ratings_count) || 0})`;
-        rating.append(value, star, count);
-      }
+    if (this._hasPrice() && this.variant !== 'featured') {
+      const price = document.createElement('p');
+      price.className = 'product-card__price';
+      price.textContent = this._formatPrice();
+      titlePrice.appendChild(price);
     }
+    return titlePrice;
+  }
 
-    let hasPrice = false;
-    if (
+  _renderRating() {
+    const rawRating = this.product.average_rating;
+    if (rawRating === undefined || rawRating === null || rawRating === '') return null;
+    const ratingValue = Number(rawRating);
+    if (!Number.isFinite(ratingValue)) return null;
+
+    const rating = document.createElement('p');
+    rating.className = 'product-card__rating';
+    const value = document.createElement('span');
+    value.textContent = ratingValue.toFixed(1);
+    const star = document.createElement('span');
+    star.textContent = '★';
+    star.setAttribute('aria-hidden', 'true');
+    const count = document.createElement('span');
+    count.textContent = `(${Number(this.product.ratings_count) || 0})`;
+    rating.append(value, star, count);
+    return rating;
+  }
+
+  _hasPrice() {
+    return (
       this.product.price !== undefined &&
       this.product.price !== null &&
       this.product.price !== '' &&
       Number.isFinite(Number(this.product.price))
-    ) {
-      hasPrice = true;
-      const price = document.createElement('p');
-      price.className = 'product-card__price';
-      price.textContent = this._formatPrice();
-      if (this.variant !== 'featured') titlePrice.appendChild(price);
-    }
-    if (rating && this.variant !== 'featured') body.appendChild(rating);
-    if (titlePrice.childNodes.length > 0) body.appendChild(titlePrice);
-    if (rating && this.variant === 'featured') body.appendChild(rating);
-
-    if (this.variant === 'seller') {
-      body.appendChild(this._renderSellerControls());
-    }
-
-    card.appendChild(body);
-
-    const footer = this._renderFooter({ hasPrice });
-    if (footer.childNodes.length > 0) card.appendChild(footer);
-
-    return card;
+    );
   }
 
   _renderImage() {
@@ -231,87 +233,90 @@ export class ProductCard {
       footer.appendChild(price);
     }
 
-    if (!this.hideAddToCart) {
-      const addButton = document.createElement('button');
-      addButton.type = 'button';
-      addButton.className =
-        this.variant === 'featured'
-          ? 'product-card__add-button'
-          : this.variant === 'default'
-            ? 'button is-primary is-fullwidth'
-            : this.variant === 'compact'
-              ? 'button is-small is-primary'
-              : 'button is-small';
-      if (this.variant === 'featured') {
-        addButton.innerHTML =
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 2-1.6L21 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>';
-      } else {
-        addButton.textContent = 'Añadir';
-      }
-      if (this.variant === 'featured') addButton.classList.add('product-card__cart-action');
-      addButton.setAttribute('aria-label', `Añadir ${this.product.name || 'producto'} al carrito`);
-      addButton.disabled = this._isUnavailable();
-      addButton.addEventListener('click', async () => {
-        if (addButton.disabled || typeof this.onAddToCart !== 'function') return;
-        addButton.disabled = true;
-        addButton.classList.add('is-loading');
-        addButton.setAttribute('aria-busy', 'true');
-        try {
-          const result = await this.onAddToCart(this.product, 1);
-          if (result?.status === 'error') this._showAddError(footer, result.error);
-        } catch (error) {
-          this._showAddError(footer, error);
-        } finally {
-          addButton.classList.remove('is-loading');
-          addButton.removeAttribute('aria-busy');
-          addButton.disabled = this._isUnavailable();
-        }
-      });
-      footer.appendChild(addButton);
-    }
-
+    if (!this.hideAddToCart) footer.appendChild(this._renderAddToCartButton(footer));
     if (this.variant === 'seller' && !this.hideSellerActions) {
-      const dropdown = document.createElement('div');
-      dropdown.className = 'dropdown is-right product-card__dropdown';
-
-      const trigger = document.createElement('button');
-      trigger.type = 'button';
-      trigger.className = 'button is-small';
-      trigger.textContent = '…';
-      trigger.setAttribute('aria-label', `Acciones de ${this.product.name || 'producto'}`);
-      trigger.setAttribute('aria-expanded', 'false');
-      trigger.addEventListener('click', () => {
-        const isOpen = dropdown.classList.toggle('is-active');
-        trigger.setAttribute('aria-expanded', String(isOpen));
-      });
-
-      const menu = document.createElement('div');
-      menu.className = 'dropdown-menu';
-      menu.setAttribute('role', 'menu');
-      const menuContent = document.createElement('div');
-      menuContent.className = 'dropdown-content';
-
-      const edit = document.createElement('button');
-      edit.type = 'button';
-      edit.className = 'button is-link is-small';
-      edit.textContent = 'Editar';
-      edit.setAttribute('aria-label', `Editar ${this.product.name || 'producto'}`);
-      edit.addEventListener('click', () => this.onEdit?.(this.product));
-
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'button is-danger is-light is-small';
-      remove.textContent = 'Eliminar';
-      remove.setAttribute('aria-label', `Eliminar ${this.product.name || 'producto'}`);
-      remove.addEventListener('click', () => this.onDelete?.(this.product));
-
-      menuContent.append(edit, remove);
-      menu.appendChild(menuContent);
-      dropdown.append(trigger, menu);
-      footer.appendChild(dropdown);
+      footer.appendChild(this._renderSellerMenu());
     }
 
     return footer;
+  }
+
+  _renderAddToCartButton(footer) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = this._getAddButtonClass();
+    button.textContent = 'Añadir';
+    if (this.variant === 'featured') {
+      button.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 2-1.6L21 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>';
+      button.classList.add('product-card__cart-action');
+    }
+    button.setAttribute('aria-label', `Añadir ${this.product.name || 'producto'} al carrito`);
+    button.disabled = this._isUnavailable();
+    button.addEventListener('click', async () => this._handleAddToCart(button, footer));
+    return button;
+  }
+
+  _getAddButtonClass() {
+    if (this.variant === 'featured') return 'product-card__add-button';
+    if (this.variant === 'default') return 'button is-primary is-fullwidth';
+    if (this.variant === 'compact') return 'button is-small is-primary';
+    return 'button is-small';
+  }
+
+  async _handleAddToCart(button, footer) {
+    if (button.disabled || typeof this.onAddToCart !== 'function') return;
+    button.disabled = true;
+    button.classList.add('is-loading');
+    button.setAttribute('aria-busy', 'true');
+    try {
+      const result = await this.onAddToCart(this.product, 1);
+      if (result?.status === 'error') this._showAddError(footer, result.error);
+    } catch (error) {
+      this._showAddError(footer, error);
+    } finally {
+      button.classList.remove('is-loading');
+      button.removeAttribute('aria-busy');
+      button.disabled = this._isUnavailable();
+    }
+  }
+
+  _renderSellerMenu() {
+    const dropdown = document.createElement('div');
+    dropdown.className = 'dropdown is-right product-card__dropdown';
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'button is-small';
+    trigger.textContent = '…';
+    trigger.setAttribute('aria-label', `Acciones de ${this.product.name || 'producto'}`);
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.addEventListener('click', () => {
+      const isOpen = dropdown.classList.toggle('is-active');
+      trigger.setAttribute('aria-expanded', String(isOpen));
+    });
+
+    const menuContent = document.createElement('div');
+    menuContent.className = 'dropdown-content';
+    menuContent.setAttribute('role', 'menu');
+    menuContent.append(
+      this._createSellerAction('Editar', 'button is-link is-small', this.onEdit),
+      this._createSellerAction('Eliminar', 'button is-danger is-light is-small', this.onDelete)
+    );
+    const menu = document.createElement('div');
+    menu.className = 'dropdown-menu';
+    menu.appendChild(menuContent);
+    dropdown.append(trigger, menu);
+    return dropdown;
+  }
+
+  _createSellerAction(label, className, handler) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.textContent = label;
+    button.setAttribute('aria-label', `${label} ${this.product.name || 'producto'}`);
+    button.addEventListener('click', () => handler?.(this.product));
+    return button;
   }
 
   _wrapWithViewLink(content) {

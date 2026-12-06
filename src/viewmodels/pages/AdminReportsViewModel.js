@@ -92,37 +92,47 @@ export class AdminReportsViewModel {
       if (needsUsersSummary) requests.push(this._fetchTab('users', range));
       const results = await Promise.allSettled(requests);
       if (requestId !== this._requestId) return;
-      if (results[0].status === 'rejected') throw results[0].reason;
-
-      const data = results[0].value;
-      this._cache.set(`${rangeKey}:${tab}`, data);
-      this._store(tab, data);
-      if (needsUsersSummary) {
-        const usersResult = results[1];
-        if (usersResult.status === 'fulfilled') {
-          this._cache.set(`${rangeKey}:users`, usersResult.value);
-          this._store('users', usersResult.value);
-        } else {
-          this.usersErrorMessage =
-            usersResult.reason?.message || 'No se pudieron cargar los datos de usuarios.';
-        }
-      }
+      this._applyLoadResults(results, { tab, rangeKey, needsUsersSummary });
     } catch (err) {
       if (requestId !== this._requestId) return;
-      if (err?.statusCode === 403 || err?.code === 'FORBIDDEN') {
-        this.isForbidden = true;
-        this.errorMessage = '403 Forbidden: No tienes permisos de administrador.';
-      } else if (err?.code === 'SESSION_EXPIRED' || err?.statusCode === 401) {
-        this.errorMessage = 'Tu sesión expiró. Vuelve a iniciar sesión.';
-      } else {
-        this.errorMessage = err?.message || 'No se pudo cargar el reporte.';
-      }
+      this._applyLoadError(err);
     } finally {
       if (requestId === this._requestId) {
         this.isLoading = false;
         this._notify();
       }
     }
+  }
+
+  _applyLoadResults(results, { tab, rangeKey, needsUsersSummary }) {
+    if (results[0].status === 'rejected') throw results[0].reason;
+    const data = results[0].value;
+    this._cache.set(`${rangeKey}:${tab}`, data);
+    this._store(tab, data);
+    if (needsUsersSummary) this._applyUsersSummaryResult(results[1], rangeKey);
+  }
+
+  _applyUsersSummaryResult(result, rangeKey) {
+    if (result.status === 'fulfilled') {
+      this._cache.set(`${rangeKey}:users`, result.value);
+      this._store('users', result.value);
+      return;
+    }
+    this.usersErrorMessage =
+      result.reason?.message || 'No se pudieron cargar los datos de usuarios.';
+  }
+
+  _applyLoadError(error) {
+    if (error?.statusCode === 403 || error?.code === 'FORBIDDEN') {
+      this.isForbidden = true;
+      this.errorMessage = '403 Forbidden: No tienes permisos de administrador.';
+      return;
+    }
+    if (error?.code === 'SESSION_EXPIRED' || error?.statusCode === 401) {
+      this.errorMessage = 'Tu sesión expiró. Vuelve a iniciar sesión.';
+      return;
+    }
+    this.errorMessage = error?.message || 'No se pudo cargar el reporte.';
   }
 
   /**

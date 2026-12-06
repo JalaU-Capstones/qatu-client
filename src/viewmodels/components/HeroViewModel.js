@@ -59,37 +59,45 @@ export function selectHeroProducts(products, now = Date.now()) {
   }));
 }
 
+function setHeroCopy(viewModel, options) {
+  viewModel.eyebrow = options.eyebrow || 'Inspirado en nuestras ferias';
+  viewModel.titleMain = options.titleMain || 'Lo mejor de Latinoamérica,';
+  viewModel.titleAccent = options.titleAccent || 'en un solo lugar.';
+  viewModel.subtitle =
+    options.subtitle ||
+    'Descubre productos únicos de productores, artesanos y negocios locales de toda la región. Compra con propósito y apoya a quienes mantienen vivas sus tradiciones.';
+  viewModel.searchPlaceholder = options.searchPlaceholder || '¿Qué estás buscando hoy?';
+  viewModel.searchButtonLabel = options.searchButtonLabel || 'Buscar';
+  viewModel.quickLinksLabel = options.quickLinksLabel || 'Explora:';
+  viewModel.quickLinks = options.quickLinks || [
+    { id: 'artesanias', label: 'Artesanías', href: '/products?category=artesanias' },
+    { id: 'cafe', label: 'Café', href: '/products?category=cafe' },
+    { id: 'textiles', label: 'Textiles', href: '/products?category=textiles' },
+    { id: 'cacao', label: 'Cacao', href: '/products?category=cacao' },
+    { id: 'tecnologia', label: 'Tecnología', href: '/products?category=tecnologia' },
+  ];
+}
+
+function setHeroVisualOptions(viewModel, options) {
+  viewModel.categoriesApi = options.categoriesApi || new CategoriesApi();
+  viewModel.isCategoriesLoading = true;
+  viewModel.productsApi = options.productsApi || new ProductsApi();
+  viewModel.visualImages = Array.isArray(options.visualImages) ? options.visualImages : [];
+  viewModel.visualBadgeLabel = options.visualBadgeLabel || '100%';
+  viewModel.visualBadgeSublabel = options.visualBadgeSublabel || 'LOCAL';
+  viewModel.floatingCardLabel = options.floatingCardLabel || 'Hecho en Latinoamérica';
+  viewModel.floatingCardSublabel = options.floatingCardSublabel || 'por productores locales';
+  viewModel.floatingCardCtaLabel = options.floatingCardCtaLabel || 'Ver más sobre';
+  viewModel.floatingCardHref = options.floatingCardHref || '/about';
+  viewModel.searchValue = '';
+  viewModel.onSearch = options.onSearch || null;
+  viewModel._listeners = new Set();
+}
+
 export class HeroViewModel {
   constructor(options = {}) {
-    this.eyebrow = options.eyebrow || 'Inspirado en nuestras ferias';
-    this.titleMain = options.titleMain || 'Lo mejor de Latinoamérica,';
-    this.titleAccent = options.titleAccent || 'en un solo lugar.';
-    this.subtitle =
-      options.subtitle ||
-      'Descubre productos únicos de productores, artesanos y negocios locales de toda la región. Compra con propósito y apoya a quienes mantienen vivas sus tradiciones.';
-    this.searchPlaceholder = options.searchPlaceholder || '¿Qué estás buscando hoy?';
-    this.searchButtonLabel = options.searchButtonLabel || 'Buscar';
-    this.quickLinksLabel = options.quickLinksLabel || 'Explora:';
-    this.quickLinks = options.quickLinks || [
-      { id: 'artesanias', label: 'Artesanías', href: '/products?category=artesanias' },
-      { id: 'cafe', label: 'Café', href: '/products?category=cafe' },
-      { id: 'textiles', label: 'Textiles', href: '/products?category=textiles' },
-      { id: 'cacao', label: 'Cacao', href: '/products?category=cacao' },
-      { id: 'tecnologia', label: 'Tecnología', href: '/products?category=tecnologia' },
-    ];
-    this.categoriesApi = options.categoriesApi || new CategoriesApi();
-    this.isCategoriesLoading = true;
-    this.productsApi = options.productsApi || new ProductsApi();
-    this.visualImages = Array.isArray(options.visualImages) ? options.visualImages : [];
-    this.visualBadgeLabel = options.visualBadgeLabel || '100%';
-    this.visualBadgeSublabel = options.visualBadgeSublabel || 'LOCAL';
-    this.floatingCardLabel = options.floatingCardLabel || 'Hecho en Latinoamérica';
-    this.floatingCardSublabel = options.floatingCardSublabel || 'por productores locales';
-    this.floatingCardCtaLabel = options.floatingCardCtaLabel || 'Ver más sobre';
-    this.floatingCardHref = options.floatingCardHref || '/about';
-    this.searchValue = '';
-    this.onSearch = options.onSearch || null;
-    this._listeners = new Set();
+    setHeroCopy(this, options);
+    setHeroVisualOptions(this, options);
   }
 
   async loadVisualProducts() {

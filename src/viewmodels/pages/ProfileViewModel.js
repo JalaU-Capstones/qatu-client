@@ -7,6 +7,11 @@ import { authStore as defaultAuthStore } from '../../store/authStore.js';
 import { DEFAULT_LOCALE, resolveLocale } from '../../utils/localeTimeZone.js';
 
 const ALLOWED_UPDATE_FIELDS = ['full_name', 'bio', 'avatar_path', 'locale'];
+const NULLABLE_PROFILE_FIELDS = new Set(['bio', 'avatar_path']);
+
+function isNullableProfileField(field) {
+  return NULLABLE_PROFILE_FIELDS.has(field);
+}
 
 /**
  * ViewModel for the Buyer Profile page (`/profile`).
@@ -345,18 +350,8 @@ export class ProfileViewModel {
       const isDirty = this._dirtyFields.has(field);
       const isChanged = !this.profile || nextValue !== currentValue;
 
-      if (field === 'bio' && nextValue === null) {
-        // Only send bio: null if the user explicitly cleared it or had a previous bio
-        if (isDirty || (this.profile && this.profile.bio !== null)) {
-          payload.bio = null;
-        }
-        continue;
-      }
-
-      if (field === 'avatar_path' && nextValue === null) {
-        if (isDirty || (this.profile && this.profile.avatar_path !== null)) {
-          payload.avatar_path = null;
-        }
+      if (isNullableProfileField(field) && nextValue === null) {
+        if (this._shouldSendNullableField(field, isDirty)) payload[field] = null;
         continue;
       }
 
@@ -370,6 +365,10 @@ export class ProfileViewModel {
     }
 
     return payload;
+  }
+
+  _shouldSendNullableField(field, isDirty) {
+    return isDirty || (this.profile && this.profile[field] !== null);
   }
 
   /**

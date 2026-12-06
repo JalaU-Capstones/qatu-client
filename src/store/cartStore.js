@@ -1,6 +1,26 @@
 export const FREE_SHIPPING_THRESHOLD = 50;
 export const FLAT_SHIPPING_RATE = 4.99;
 
+function normalizeCartItem(raw, rawId, existing) {
+  const isApiCartItem = Boolean(raw.product_id) && Boolean(raw.id) && raw.id !== raw.product_id;
+  const price = Number(raw.price ?? raw.product?.price);
+  return {
+    productId: String(rawId),
+    itemId: raw.cartItemId ?? (isApiCartItem ? String(raw.id) : (existing?.itemId ?? null)),
+    slug: raw.slug ?? raw.product?.slug ?? existing?.slug ?? null,
+    name: raw.name || raw.product?.name || existing?.name || 'Producto',
+    price: Number.isFinite(price) ? price : (existing?.price ?? 0),
+    currency: raw.currency || raw.product?.currency || existing?.currency || 'USD',
+    imageUrl:
+      raw.imageUrl ??
+      raw.primary_image_path ??
+      raw.product?.primary_image_path ??
+      existing?.imageUrl ??
+      null,
+    seller: raw.seller || existing?.seller || '',
+  };
+}
+
 /**
  * Cart store — IN-MEMORY projection of the server cart.
  *
@@ -222,24 +242,8 @@ export class CartStore {
     const rawId = raw.productId || raw.product_id || raw.id;
     if (!rawId) return null;
 
-    const isApiCartItem = Boolean(raw.product_id) && Boolean(raw.id) && raw.id !== raw.product_id;
-    const price = Number(raw.price ?? raw.product?.price);
-    const hasPrice = Number.isFinite(price);
-
     return {
-      productId: String(rawId),
-      itemId: raw.cartItemId ?? (isApiCartItem ? String(raw.id) : (existing?.itemId ?? null)),
-      slug: raw.slug ?? raw.product?.slug ?? existing?.slug ?? null,
-      name: raw.name || raw.product?.name || existing?.name || 'Producto',
-      price: hasPrice ? price : (existing?.price ?? 0),
-      currency: raw.currency || raw.product?.currency || existing?.currency || 'USD',
-      imageUrl:
-        raw.imageUrl ??
-        raw.primary_image_path ??
-        raw.product?.primary_image_path ??
-        existing?.imageUrl ??
-        null,
-      seller: raw.seller || existing?.seller || '',
+      ...normalizeCartItem(raw, rawId, existing),
       quantity: Math.max(1, Math.floor(Number(raw.quantity) || 1)),
     };
   }

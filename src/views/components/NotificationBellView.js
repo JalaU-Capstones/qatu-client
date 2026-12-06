@@ -88,7 +88,7 @@ export class NotificationBellView {
     bell.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
-      void this.viewModel.toggle();
+      this.viewModel.toggle();
     });
 
     const badge = el('span', 'q-notif__badge');

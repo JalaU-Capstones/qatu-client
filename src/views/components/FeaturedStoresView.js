@@ -104,7 +104,7 @@ export class FeaturedStoresView {
       retry.type = 'button';
       retry.className = 'q-btn q-btn--neutral';
       retry.textContent = 'Reintentar';
-      retry.addEventListener('click', () => void vm.load());
+      retry.addEventListener('click', () => vm.load());
       item.append(message, retry);
       grid.appendChild(item);
       return;

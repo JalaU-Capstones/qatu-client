@@ -105,7 +105,7 @@ export class StoresView {
     searchButton.textContent = 'Buscar';
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      void this.viewModel.search(input.value);
+      this.viewModel.search(input.value);
     });
     form.append(label, field, searchButton);
 
@@ -138,7 +138,7 @@ export class StoresView {
   mount(container) {
     const section = this.render();
     container.appendChild(section);
-    void this.viewModel.load();
+    this.viewModel.load();
     return section;
   }
 
@@ -173,7 +173,7 @@ export class StoresView {
       retry.type = 'button';
       retry.className = 'q-btn q-btn--neutral';
       retry.textContent = 'Reintentar';
-      retry.addEventListener('click', () => void vm.load());
+      retry.addEventListener('click', () => vm.load());
       item.append(message, retry);
       this._grid.appendChild(item);
       return;

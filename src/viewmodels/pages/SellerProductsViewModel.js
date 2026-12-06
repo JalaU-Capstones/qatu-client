@@ -186,7 +186,15 @@ export class SellerProductsViewModel {
       pagesFromMeta || 0,
       total === null || total === 0 ? 0 : Math.ceil(total / perPage)
     );
+    await this._appendCatalogPages(products, totalPages, perPage);
 
+    return {
+      products: this._deduplicateCatalogProducts(products),
+      meta,
+    };
+  }
+
+  async _appendCatalogPages(products, totalPages, perPage) {
     for (let firstPage = 2; firstPage <= totalPages; firstPage += 4) {
       const pages = Array.from(
         { length: Math.min(4, totalPages - firstPage + 1) },
@@ -199,18 +207,16 @@ export class SellerProductsViewModel {
         if (Array.isArray(pageResponse?.data)) products.push(...pageResponse.data);
       }
     }
+  }
 
+  _deduplicateCatalogProducts(products) {
     const uniqueProducts = new Map();
     const productsWithoutIds = [];
     for (const product of products) {
       if (product?.id) uniqueProducts.set(product.id, product);
       else productsWithoutIds.push(product);
     }
-
-    return {
-      products: [...uniqueProducts.values(), ...productsWithoutIds],
-      meta,
-    };
+    return [...uniqueProducts.values(), ...productsWithoutIds];
   }
 
   _adjustCatalogKpis(previousProduct, nextProduct) {

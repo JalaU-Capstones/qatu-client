@@ -10,9 +10,11 @@ stages:
   - sonarqube-quality-gate
   - build-image
   - push-image
+  - promote
 
 variables:
   PNPM_CACHE_FOLDER: '$CI_PROJECT_DIR/.pnpm-store'
+  GIT_DEPTH: '0'
 
 cache:
   key:
@@ -127,7 +129,7 @@ sonarqube-check:
     name: sonarsource/sonar-scanner-cli:11
     entrypoint: ['']
   before_script: []
-  allow_failure: true
+  allow_failure: false
   needs:
     - job: coverage
       artifacts: true
@@ -148,7 +150,7 @@ sonarqube-quality-gate:
     name: sonarsource/sonar-scanner-cli:11
     entrypoint: ['']
   before_script: []
-  allow_failure: true
+  allow_failure: false
   needs:
     - job: sonarqube-check
     - job: coverage
@@ -175,9 +177,6 @@ build-image:
     DOCKER_HOST: 'tcp://docker:2376'
     DOCKER_TLS_VERIFY: '1'
     DOCKER_CERT_PATH: '$DOCKER_TLS_CERTDIR/client'
-    # Validation build only (image is not pushed). CI/CD project variables override these.
-    VITE_SUPABASE_URL: 'http://127.0.0.1:54321'
-    VITE_SUPABASE_ANON_KEY: 'ci-build-placeholder'
   before_script: []
   needs:
     - job: build
@@ -187,13 +186,8 @@ build-image:
     - if: '$CI_COMMIT_BRANCH'
     - if: '$CI_COMMIT_TAG'
   script:
-    - test -n "$VITE_SUPABASE_URL"
-    - test -n "$VITE_SUPABASE_ANON_KEY"
     - docker build
       --target runtime
-      --build-arg VITE_API_BASE_URL=/v1
-      --build-arg VITE_SUPABASE_URL="$VITE_SUPABASE_URL"
-      --build-arg VITE_SUPABASE_ANON_KEY="$VITE_SUPABASE_ANON_KEY"
       --tag "$CI_REGISTRY_IMAGE:ci-$CI_COMMIT_SHORT_SHA"
       .
 
@@ -214,14 +208,9 @@ push-image:
     - if: '$CI_COMMIT_TAG =~ /^v.*/'
   script:
     - VERSION="${CI_COMMIT_TAG#v}"
-    - test -n "$VITE_SUPABASE_URL"
-    - test -n "$VITE_SUPABASE_ANON_KEY"
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - docker build
       --target runtime
-      --build-arg VITE_API_BASE_URL=/v1
-      --build-arg VITE_SUPABASE_URL="$VITE_SUPABASE_URL"
-      --build-arg VITE_SUPABASE_ANON_KEY="$VITE_SUPABASE_ANON_KEY"
       --tag "$CI_REGISTRY_IMAGE:DEV-$VERSION"
       --tag "$CI_REGISTRY_IMAGE:$CI_COMMIT_TAG"
       --tag "$CI_REGISTRY_IMAGE:latest"
@@ -229,3 +218,31 @@ push-image:
     - docker push "$CI_REGISTRY_IMAGE:DEV-$VERSION"
     - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_TAG"
     - docker push "$CI_REGISTRY_IMAGE:latest"
+
+promote:
+  stage: promote
+  image:
+    name: docker:27-cli
+    entrypoint: ['']
+  services:
+    - name: docker:27-dind
+      alias: docker
+      command: ['--tls=false']
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ''
+    GITLAB_REGISTRY: $CI_REGISTRY
+    GITLAB_REGISTRY_USER: $CI_REGISTRY_USER
+    GITLAB_REGISTRY_PASSWORD: $CI_REGISTRY_PASSWORD
+    GITLAB_IMAGE: $CI_REGISTRY_IMAGE
+  before_script: []
+  script:
+    - sh scripts/promote-lts.sh
+  after_script:
+    - docker logout "$CI_REGISTRY" || true
+    - docker logout ghcr.io || true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  needs:
+    - job: build-image
+      artifacts: false

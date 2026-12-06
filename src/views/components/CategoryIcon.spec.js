@@ -23,6 +23,10 @@ describe('CategoryIcon', () => {
     expect(wrapper.querySelector('svg').dataset.icon).toBe('laptop');
   });
 
+  it('removes all leading and trailing separators when normalizing keys', () => {
+    expect(normalizeCategoryKey('---Electrónica / Tecnología---')).toBe('electronica-tecnologia');
+  });
+
   it('matches compound Spanish names and prioritizes an exact category key', () => {
     const compound = new CategoryIcon({ name: 'Electrónica y Tecnología' }).render();
     const keyed = new CategoryIcon({ name: 'Casa', key: 'hogar-y-jardin' }).render();

@@ -186,58 +186,65 @@ export class CheckoutViewModel {
   }
 
   _handleFailure(error) {
-    const code = error?.code;
+    return this._handleKnownFailure(error) || this._handleValidationOrGenericFailure(error);
+  }
 
-    // client.js already cleared the session and fired `qatu:auth-expired`.
-    if (code === 'SESSION_EXPIRED') return { status: 'auth-expired' };
+  _handleKnownFailure(error) {
+    const handlers = {
+      SESSION_EXPIRED: () => ({ status: 'auth-expired' }),
+      EMPTY_CART: () => {
+        this.cartStore.clear();
+        return { status: 'empty' };
+      },
+      INSUFFICIENT_STOCK: () =>
+        this._setCartError(
+          `No hay stock suficiente de "${this._productNameFromError(error)}". Revisa tu carrito para ajustar la cantidad o quitarlo.`
+        ),
+      PRODUCT_UNAVAILABLE: () =>
+        this._setCartError(
+          `"${this._productNameFromError(error)}" ya no está disponible. Quítalo de tu carrito para continuar.`
+        ),
+      MIXED_CURRENCIES: () =>
+        this._setCartError(
+          'Tu carrito mezcla productos con monedas distintas. Compra cada moneda por separado.'
+        ),
+    };
+    return handlers[error?.code]?.() || null;
+  }
 
-    if (code === 'EMPTY_CART') {
-      this.cartStore.clear();
-      return { status: 'empty' };
+  _setCartError(message) {
+    this.submitError = message;
+    this.errorAction = 'cart';
+    return { status: 'error' };
+  }
+
+  _handleValidationOrGenericFailure(error) {
+    const fieldErrors = this._getFieldErrors(error);
+    if (fieldErrors) {
+      this.errors = fieldErrors;
+      this.focusField = SHIPPING_FIELDS.find((field) => Object.hasOwn(fieldErrors, field));
+      return { status: 'invalid' };
     }
 
-    if (code === 'INSUFFICIENT_STOCK') {
-      const name = this._productNameFromError(error);
-      this.submitError = `No hay stock suficiente de "${name}". Revisa tu carrito para ajustar la cantidad o quitarlo.`;
-      this.errorAction = 'cart';
-      return { status: 'error' };
-    }
-
-    if (code === 'PRODUCT_UNAVAILABLE') {
-      const name = this._productNameFromError(error);
-      this.submitError = `"${name}" ya no está disponible. Quítalo de tu carrito para continuar.`;
-      this.errorAction = 'cart';
-      return { status: 'error' };
-    }
-
-    if (code === 'MIXED_CURRENCIES') {
-      this.submitError =
-        'Tu carrito mezcla productos con monedas distintas. Compra cada moneda por separado.';
-      this.errorAction = 'cart';
-      return { status: 'error' };
-    }
-
-    if (error?.statusCode === 400 && Array.isArray(error.details) && error.details.length > 0) {
-      const fieldErrors = {};
-      for (const detail of error.details) {
-        const field = apiFieldToFormField(detail.field);
-        if (field && !fieldErrors[field]) fieldErrors[field] = detail.message;
-      }
-      if (Object.keys(fieldErrors).length > 0) {
-        this.errors = fieldErrors;
-        this.focusField = SHIPPING_FIELDS.find((field) => Object.hasOwn(fieldErrors, field));
-        return { status: 'invalid' };
-      }
-    }
-
-    if (code === 'INVALID_CSRF_TOKEN') {
+    if (error?.code === 'INVALID_CSRF_TOKEN') {
       this.submitError = 'No pudimos validar tu sesión. Recarga la página e inténtalo de nuevo.';
       return { status: 'error' };
     }
 
-    // Generic on purpose: never leak server internals to the buyer.
     this.submitError = GENERIC_ERROR;
     return { status: 'error' };
+  }
+
+  _getFieldErrors(error) {
+    if (error?.statusCode !== 400 || !Array.isArray(error.details) || !error.details.length) {
+      return null;
+    }
+    const fieldErrors = {};
+    for (const detail of error.details) {
+      const field = apiFieldToFormField(detail.field);
+      if (field && !fieldErrors[field]) fieldErrors[field] = detail.message;
+    }
+    return Object.keys(fieldErrors).length ? fieldErrors : null;
   }
 
   // The API sends `items.<productId>` in details; the message is the fallback.

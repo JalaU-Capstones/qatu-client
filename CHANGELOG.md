@@ -2,6 +2,19 @@
 
 All notable changes to Qatu Client will be documented in this file.
 
+## v3.1.0 - 2026-12-06
+
+### Improvements
+
+- Made the Supabase Storage image proxy host configurable and validated at
+  runtime, so the upstream can change without rebuilding the client image.
+
+### Verification
+
+- 2,815 unit specs passed.
+- `pnpm lint`, `pnpm format:check`, and `pnpm build` passed.
+- Nginx runtime-template rendering and production Compose validation passed.
+
 ## v3.0.0 - 2026-11-30
 
 ### New Features
