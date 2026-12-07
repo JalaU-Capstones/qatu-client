@@ -87,7 +87,7 @@ jobs:
         run: pnpm run build
 
       - name: Upload dist artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
@@ -146,7 +146,7 @@ jobs:
         run: pnpm run test:coverage
 
       - name: Upload coverage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-lcov
           path: coverage/lcov.info
@@ -246,7 +246,7 @@ jobs:
 
       - name: Upload visual matrix screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: visual-matrix-screenshots
           path: ${{ runner.temp }}/qatu-matrix-screenshots.zip
