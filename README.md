@@ -4,6 +4,14 @@
 
 Frontend client for the Qatu Marketplace, a digital marketplace for buyers and sellers. Built as the capstone project for Jala University SD4.
 
+## CI/CD and Image Publishing
+
+- GitLab CI and GitHub Actions are mirrored and must maintain job/condition parity.
+- Image creation and publication are allowed only for exact tags `vX.Y.Z`, `DEV-X.Y.Z`, or `LTS-X.Y.Z`.
+- Branch builds and non-matching tags do not build or publish images.
+- There is no manual image publish workflow. The tag version must match `package.json.version`.
+- All CI jobs must pass before image publication or main-branch CD promotion. GitHub CD uses `workflow_run` after successful `main` CI; GitLab CD uses explicit `needs` dependencies.
+
 ## Tech Stack
 
 | Component          | Technology                                                    | ADR              |

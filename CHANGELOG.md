@@ -2,6 +2,15 @@
 
 All notable changes to Qatu Client will be documented in this file.
 
+## [3.1.1] - 2026-12-10
+
+### CI/CD
+
+- Enforced tag-only container image publishing for exact `vX.Y.Z`, `DEV-X.Y.Z`, and `LTS-X.Y.Z` tags.
+- Removed branch image builds and manual publish workflows.
+- Added strict sequential CI-to-CD gating so promotion runs only after complete CI success.
+- Maintained Dual-CI parity between GitLab CI and GitHub Actions for jobs, triggers, and dependencies.
+
 ## v3.1.0 - 2026-12-06
 
 ### Improvements
