@@ -319,13 +319,13 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec client wget
 
 ## CI/CD: Publishing Images
 
-Two automated pipelines publish the client image on every `v*` release tag:
+Two automated pipelines publish the client image only for exact `vX.Y.Z`, `DEV-X.Y.Z`, or `LTS-X.Y.Z` tags:
 
 ### 1. GitHub Actions → GHCR
 
 Workflow: `.github/workflows/publish-image.yml`
 
-- **Triggers:** `push: tags: ['v*']` and manual `workflow_dispatch`.
+- **Triggers:** `push` for exact SemVer tag prefixes. There is no `workflow_dispatch` publish path.
 - **Target registry:** `ghcr.io/jalau-capstones/qatu-client`.
 - **Tags:** `:${VERSION}` (e.g. `v0.1.0`) and `:latest`.
 - **Platforms:** Multi-arch `linux/amd64` and `linux/arm64` via QEMU and Docker Buildx.
