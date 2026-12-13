@@ -1,6 +1,7 @@
 # Qatu Marketplace Frontend Client
 
-![CI Status](https://img.shields.io/badge/CI-Passing-brightgreen)
+[![CI Status](https://github.com/JalaU-Capstones/qatu-client/actions/workflows/ci.yml/badge.svg)](https://github.com/JalaU-Capstones/qatu-client/actions/workflows/ci.yml)
+[![CD Status](https://github.com/JalaU-Capstones/qatu-client/actions/workflows/cd.yml/badge.svg)](https://github.com/JalaU-Capstones/qatu-client/actions/workflows/cd.yml)
 
 Frontend client for the Qatu Marketplace, a digital marketplace for buyers and sellers. Built as the capstone project for Jala University SD4.
 
@@ -11,6 +12,9 @@ Frontend client for the Qatu Marketplace, a digital marketplace for buyers and s
 - Branch builds and non-matching tags do not build or publish images.
 - There is no manual image publish workflow. The tag version must match `package.json.version`.
 - All CI jobs must pass before image publication or main-branch CD promotion. GitHub CD uses `workflow_run` after successful `main` CI; GitLab CD uses explicit `needs` dependencies.
+- `deploy-dev` runs automatically after `push-image` on an exact `vX.Y.Z` tag. It recreates the Development client with Ansible (`client_recreate: always`, Recreate strategy) and validates `/healthz` plus `/config.js` after the container starts.
+- `promote` runs on `main` after the Dev checks and copies `DEV-X.Y.Z` to `LTS-X.Y.Z` in GHCR and the GitLab Container Registry. Production consumes only LTS tags.
+- The published image reads public configuration from `/config.js` at runtime. Nginx serves that file with `Cache-Control: no-store`, so `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` can change without rebuilding the image.
 
 ## Tech Stack
 
@@ -126,13 +130,13 @@ make network
 make up-dev
 ```
 
-For production, set `DEPLOY_MODE=production`, use Supabase Cloud values in the
-API and client configuration, and build the client with the correct public
-Vite values. The client image's Vite configuration is baked in at build time:
-GitHub repository variables or GitLab CI/CD variables `VITE_SUPABASE_URL` and
-`VITE_SUPABASE_ANON_KEY` must contain the Cloud project values. The published
-SPA uses `VITE_API_BASE_URL=/v1`;
-nginx routes that path to `qatu-api:3000` over `qatu-net`.
+For production, set `DEPLOY_MODE=production` and use Supabase Cloud values in
+the API and client configuration. The client image reads its public Vite
+values from `/config.js` at container startup, not at build time, so
+`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_BASE_URL` can be
+changed without rebuilding the image. The published SPA uses
+`VITE_API_BASE_URL=/v1`; nginx routes that path to `qatu-api:3000` over
+`qatu-net`. Nginx serves `/config.js` with `Cache-Control: no-store`.
 Set `SUPABASE_STORAGE_HOST` to the hostname from the Supabase project URL
 (hostname only, with no scheme, port, or path). The runtime image validates
 this value and renders the storage proxy config at container startup, so the
@@ -148,20 +152,20 @@ prerequisites, networking, CI image publishing, and operational commands.
 
 ## Environment Variables Reference
 
-| Variable                 | Purpose                                           | Development value          | Production value                |
-| ------------------------ | ------------------------------------------------- | -------------------------- | ------------------------------- |
-| `DEPLOY_MODE`            | Selects the documented deployment configuration   | `development`              | `production`                    |
-| `VITE_API_BASE_URL`      | Browser-visible API base URL (baked into the SPA) | `http://localhost:3000/v1` | `/v1` (nginx proxy)             |
-| `VITE_SUPABASE_URL`      | Supabase Auth URL (baked into the SPA)            | `http://localhost:54321`   | `https://<project>.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | Public Supabase anon key (baked into the SPA)     | Local project's anon key   | Cloud project's anon key        |
-| `SUPABASE_STORAGE_HOST`  | Runtime Nginx storage-proxy hostname              | Not used                   | `<project-ref>.supabase.co`     |
-| `CLIENT_DEV_PORT`        | Host port for the Docker Vite server              | `5173`                     | Not used                        |
-| `CLIENT_PORT`            | Host port for the production edge proxy           | Optional                   | `80` or configured ingress port |
+| Variable                 | Purpose                                             | Development value          | Production value                |
+| ------------------------ | --------------------------------------------------- | -------------------------- | ------------------------------- |
+| `DEPLOY_MODE`            | Selects the documented deployment configuration     | `development`              | `production`                    |
+| `VITE_API_BASE_URL`      | Browser-visible API base URL (runtime `/config.js`) | `http://localhost:3000/v1` | `/v1` (nginx proxy)             |
+| `VITE_SUPABASE_URL`      | Supabase Auth URL (runtime `/config.js`)            | `http://localhost:54321`   | `https://<project>.supabase.co` |
+| `VITE_SUPABASE_ANON_KEY` | Public Supabase anon key (runtime `/config.js`)     | Local project's anon key   | Cloud project's anon key        |
+| `SUPABASE_STORAGE_HOST`  | Runtime Nginx storage-proxy hostname                | Not used                   | `<project-ref>.supabase.co`     |
+| `CLIENT_DEV_PORT`        | Host port for the Docker Vite server                | `5173`                     | Not used                        |
+| `CLIENT_PORT`            | Host port for the production edge proxy             | Optional                   | `80` or configured ingress port |
 
-`VITE_*` settings are build-time values. Setting them in a running container
-does not change an already-built SPA; rebuild and publish the image after
-changing them. `SUPABASE_STORAGE_HOST` is runtime-only and can be changed
-without rebuilding the image.
+`VITE_*` settings are runtime values injected into `/config.js` when the
+container starts. Change the container environment and restart it; no image
+rebuild is required. `SUPABASE_STORAGE_HOST` is also runtime-only and can be
+changed without rebuilding the image.
 
 ## Secrets & Security Notes
 
@@ -176,10 +180,11 @@ only.
 - **Nginx restarts on startup:** inspect `docker compose logs client`. The
   `/v1` upstream is `qatu-api` on `qatu-net`; confirm both containers join
   that network. The client no longer depends on `host.docker.internal`.
-- **Supabase initialization fails in the browser:** set both production
-  `VITE_SUPABASE_*` repository variables and rebuild the image.
-- **API calls fail after deployment:** confirm `VITE_API_BASE_URL=/v1` was
-  baked into the image and the API health endpoint is healthy.
+- **Supabase initialization fails in the browser:** set the runtime
+  `VITE_SUPABASE_*` values and restart the container; no rebuild is required.
+- **API calls fail after deployment:** confirm `/config.js` returns
+  `VITE_API_BASE_URL=/v1` with `Cache-Control: no-store`, and the API health
+  endpoint is healthy.
 - **Image proxy container exits at startup:** set `SUPABASE_STORAGE_HOST` to
   the Supabase project hostname only (no `https://`, port, or path).
 
