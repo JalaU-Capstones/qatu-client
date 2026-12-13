@@ -14,6 +14,7 @@ Frontend client for the Qatu Marketplace, a digital marketplace for buyers and s
 - All CI jobs must pass before image publication or main-branch CD promotion. GitHub CD uses `workflow_run` after successful `main` CI; GitLab CD uses explicit `needs` dependencies.
 - `deploy-dev` runs automatically after `push-image` on an exact `vX.Y.Z` tag. It recreates the Development client with Ansible (`client_recreate: always`, Recreate strategy) and validates `/healthz` plus `/config.js` after the container starts.
 - `promote` runs on `main` after the Dev checks and copies `DEV-X.Y.Z` to `LTS-X.Y.Z` in GHCR and the GitLab Container Registry. Production consumes only LTS tags.
+- `deploy-prod` runs on `main` after `promote`, on GitLab and GitHub. It starts the inactive client slot from `LTS-X.Y.Z`, checks `/healthz` and `/config.js`, and only then reloads `qatu-lb`. A failed check leaves the live slot in place. The previous slot stays up for `playbooks/deploy-prod-client-rollback.yml`.
 - The published image reads public configuration from `/config.js` at runtime. Nginx serves that file with `Cache-Control: no-store`, so `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` can change without rebuilding the image.
 
 ## Commit Message Governance
@@ -218,34 +219,45 @@ MIT
 
 Set these in the CI provider. Do not commit real values.
 
-| Name                       | Status                    | Scope                                       | Purpose / format                                                            |
-| -------------------------- | ------------------------- | ------------------------------------------- | --------------------------------------------------------------------------- |
-| `DEV_TARGET_HOST_IP`       | Mandatory                 | GitHub variable / GitLab protected variable | Development target IP or hostname                                           |
-| `DEV_TARGET_SSH_USER`      | Mandatory                 | GitHub variable / GitLab protected variable | Development SSH user                                                        |
-| `DEV_BASTION_HOST`         | Mandatory                 | GitHub variable / GitLab protected variable | Development bastion hostname                                                |
-| `DEV_BASTION_USER`         | Mandatory                 | GitHub variable / GitLab protected variable | Development bastion user                                                    |
-| `DEV_PUBLIC_HOSTNAME`      | Mandatory                 | GitHub variable / GitLab protected variable | Development public hostname                                                 |
-| `DEV_VAULT_YML`            | Mandatory                 | GitHub/GitLab secret or file variable       | Encrypted development Ansible Vault YAML                                    |
-| `DEV_VAULT_PASSWORD`       | Mandatory                 | GitHub/GitLab masked secret                 | Development Vault password                                                  |
-| `DEV_TARGET_SSH_KEY`       | Mandatory                 | GitHub/GitLab secret or file variable       | Development target PEM private key                                          |
-| `DEV_BASTION_SSH_KEY`      | Mandatory                 | GitHub/GitLab secret or file variable       | Development bastion PEM private key                                         |
-| `GITLAB_IMAGE`             | Mandatory (GitHub mirror) | GitHub variable                             | Target GitLab Container Registry path (`registry.gitlab.com/...`)           |
-| `GITLAB_REGISTRY`          | Mandatory (GitHub mirror) | GitHub secret                               | GitLab Container Registry host (`registry.gitlab.com`)                      |
-| `GITLAB_REGISTRY_USER`     | Mandatory (GitHub mirror) | GitHub secret                               | GitLab Container Registry deploy username                                   |
-| `GITLAB_REGISTRY_PASSWORD` | Mandatory (GitHub mirror) | GitHub masked secret                        | GitLab Container Registry deploy token or password                          |
-| `SONAR_HOST_URL`           | Mandatory (CI)            | GitHub/GitLab secret or variable            | SonarQube server URL                                                        |
-| `SONAR_TOKEN`              | Mandatory (CI)            | GitHub/GitLab masked secret                 | SonarQube authentication token                                              |
-| `DEV_CLIENT_IMAGE`         | Optional                  | Development deploy                          | Explicit image, for example `ghcr.io/jalau-capstones/qatu-client:DEV-3.2.0` |
-| `DEV_CLIENT_IMAGE_VERSION` | Optional                  | Development deploy                          | `DEV-X.Y.Z`; if set it must match `DEV_CLIENT_IMAGE`                        |
-| `CLIENT_INTERNAL_PORT`     | Optional                  | Development deploy                          | Internal container port override for `qatu-client`                          |
-| `DEV_REGISTRY_REPOSITORY`  | Optional                  | Latest-tag lookup                           | Repository path; defaults to `ghcr.io/jalau-capstones/qatu-client`          |
-| `DEV_REGISTRY_HOST`        | Optional                  | Latest-tag lookup                           | Registry host; defaults to `ghcr.io`                                        |
-| `DEV_REGISTRY_TOKEN`       | Optional secret           | Latest-tag lookup                           | Registry credential for authenticated/rate-limited lookups                  |
-| `DEV_FRONTEND_URL`         | Optional                  | Development Ansible                         | Frontend URL override                                                       |
-| `DEV_API_URL`              | Optional                  | Development Ansible                         | API URL override                                                            |
-| `DEV_CORS_ALLOWED_ORIGINS` | Optional                  | Development Ansible                         | CORS allowlist override                                                     |
-| `TRACKING_CLONE_TOKEN`     | Optional                  | GitHub/GitLab secret / CI variable          | Optional private tracking repository checkout token                         |
-| `TRACKING_CLONE_USERNAME`  | Optional                  | GitHub/GitLab variable                      | Username paired with `TRACKING_CLONE_TOKEN`                                 |
-| `TRACKING_REF`             | Optional                  | Deploy scripts                              | Tracking branch; defaults to `main`                                         |
-| `TRACKING_REPO_URL`        | Optional                  | Development deploy scripts                  | Defaults to `https://github.com/JalaU-Capstones/tracking.git`               |
-| `TRACKING_REPOSITORY`      | Optional                  | Development deploy scripts                  | Tracking repository slug (`owner/repo`) override                            |
+| Name                        | Status                    | Scope                                       | Purpose / format                                                                       |
+| --------------------------- | ------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `DEV_TARGET_HOST_IP`        | Mandatory                 | GitHub variable / GitLab protected variable | Development target IP or hostname                                                      |
+| `DEV_TARGET_SSH_USER`       | Mandatory                 | GitHub variable / GitLab protected variable | Development SSH user                                                                   |
+| `DEV_BASTION_HOST`          | Mandatory                 | GitHub variable / GitLab protected variable | Development bastion hostname                                                           |
+| `DEV_BASTION_USER`          | Mandatory                 | GitHub variable / GitLab protected variable | Development bastion user                                                               |
+| `DEV_PUBLIC_HOSTNAME`       | Mandatory                 | GitHub variable / GitLab protected variable | Development public hostname                                                            |
+| `DEV_VAULT_YML`             | Mandatory                 | GitHub/GitLab secret or file variable       | Encrypted development Ansible Vault YAML                                               |
+| `DEV_VAULT_PASSWORD`        | Mandatory                 | GitHub/GitLab masked secret                 | Development Vault password                                                             |
+| `DEV_TARGET_SSH_KEY`        | Mandatory                 | GitHub/GitLab secret or file variable       | Development target PEM private key                                                     |
+| `DEV_BASTION_SSH_KEY`       | Mandatory                 | GitHub/GitLab secret or file variable       | Development bastion PEM private key                                                    |
+| `GITLAB_IMAGE`              | Mandatory (GitHub mirror) | GitHub variable                             | Target GitLab Container Registry path (`registry.gitlab.com/...`)                      |
+| `GITLAB_REGISTRY`           | Mandatory (GitHub mirror) | GitHub secret                               | GitLab Container Registry host (`registry.gitlab.com`)                                 |
+| `GITLAB_REGISTRY_USER`      | Mandatory (GitHub mirror) | GitHub secret                               | GitLab Container Registry deploy username                                              |
+| `GITLAB_REGISTRY_PASSWORD`  | Mandatory (GitHub mirror) | GitHub masked secret                        | GitLab Container Registry deploy token or password                                     |
+| `SONAR_HOST_URL`            | Mandatory (CI)            | GitHub/GitLab secret or variable            | SonarQube server URL                                                                   |
+| `SONAR_TOKEN`               | Mandatory (CI)            | GitHub/GitLab masked secret                 | SonarQube authentication token                                                         |
+| `DEV_CLIENT_IMAGE`          | Optional                  | Development deploy                          | Explicit image, for example `ghcr.io/jalau-capstones/qatu-client:DEV-3.2.0`            |
+| `DEV_CLIENT_IMAGE_VERSION`  | Optional                  | Development deploy                          | `DEV-X.Y.Z`; if set it must match `DEV_CLIENT_IMAGE`                                   |
+| `CLIENT_INTERNAL_PORT`      | Optional                  | Development deploy                          | Internal container port override for `qatu-client`                                     |
+| `DEV_REGISTRY_REPOSITORY`   | Optional                  | Latest-tag lookup                           | Repository path; defaults to `ghcr.io/jalau-capstones/qatu-client`                     |
+| `DEV_REGISTRY_HOST`         | Optional                  | Latest-tag lookup                           | Registry host; defaults to `ghcr.io`                                                   |
+| `DEV_REGISTRY_TOKEN`        | Optional secret           | Latest-tag lookup                           | Registry credential for authenticated/rate-limited lookups                             |
+| `DEV_FRONTEND_URL`          | Optional                  | Development Ansible                         | Frontend URL override                                                                  |
+| `DEV_API_URL`               | Optional                  | Development Ansible                         | API URL override                                                                       |
+| `DEV_CORS_ALLOWED_ORIGINS`  | Optional                  | Development Ansible                         | CORS allowlist override                                                                |
+| `TRACKING_CLONE_TOKEN`      | Optional                  | GitHub/GitLab secret / CI variable          | Optional private tracking repository checkout token                                    |
+| `TRACKING_CLONE_USERNAME`   | Optional                  | GitHub/GitLab variable                      | Username paired with `TRACKING_CLONE_TOKEN`                                            |
+| `TRACKING_REF`              | Optional                  | Deploy scripts                              | Tracking branch; defaults to `main`                                                    |
+| `TRACKING_REPO_URL`         | Optional                  | Development deploy scripts                  | Defaults to `https://github.com/JalaU-Capstones/tracking.git`                          |
+| `TRACKING_REPOSITORY`       | Optional                  | Development deploy scripts                  | Tracking repository slug (`owner/repo`) override                                       |
+| `PROD_TARGET_HOST_IP`       | Mandatory for production  | GitHub variable / GitLab protected variable | Production target IP                                                                   |
+| `PROD_TARGET_SSH_USER`      | Mandatory for production  | GitHub variable / GitLab protected variable | Production SSH user                                                                    |
+| `PROD_BASTION_HOST`         | Mandatory for production  | GitHub variable / GitLab protected variable | Production bastion hostname                                                            |
+| `PROD_BASTION_USER`         | Mandatory for production  | GitHub variable / GitLab protected variable | Production bastion user                                                                |
+| `PROD_PUBLIC_HOSTNAME`      | Mandatory for production  | GitHub variable / GitLab protected variable | Production public hostname                                                             |
+| `PROD_VAULT_YML`            | Mandatory for production  | GitHub/GitLab secret or file variable       | Encrypted production Ansible Vault YAML                                                |
+| `PROD_VAULT_PASSWORD`       | Mandatory for production  | GitHub/GitLab masked secret                 | Production Vault password                                                              |
+| `PROD_TARGET_SSH_KEY`       | Mandatory for production  | GitHub/GitLab secret or file variable       | Production target PEM private key                                                      |
+| `PROD_BASTION_SSH_KEY`      | Mandatory for production  | GitHub/GitLab secret or file variable       | Production bastion PEM private key                                                     |
+| `PROD_CLIENT_IMAGE`         | Optional                  | Production deploy                           | Explicit `ghcr.io/jalau-capstones/qatu-client:LTS-X.Y.Z`. Defaults from `package.json` |
+| `PROD_CLIENT_IMAGE_VERSION` | Optional                  | Production deploy                           | `LTS-X.Y.Z`. Must match `package.json` when set                                        |
