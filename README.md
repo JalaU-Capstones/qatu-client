@@ -16,6 +16,13 @@ Frontend client for the Qatu Marketplace, a digital marketplace for buyers and s
 - `promote` runs on `main` after the Dev checks and copies `DEV-X.Y.Z` to `LTS-X.Y.Z` in GHCR and the GitLab Container Registry. Production consumes only LTS tags.
 - The published image reads public configuration from `/config.js` at runtime. Nginx serves that file with `Cache-Control: no-store`, so `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` can change without rebuilding the image.
 
+## Commit Message Governance
+
+- Commits must not contain `Co-authored-by:` trailers, regardless of the author identity.
+- Enable the hook once per clone: `git config core.hooksPath .githooks`.
+- The hook runs `scripts/check-commit-msg.sh`; both CI platforms run the same script in the `compile` job, so `git commit --no-verify` does not bypass enforcement.
+- See [ADR-037: Commit Trailer Governance](https://github.com/JalaU-Capstones/grupo-2.wiki/blob/main/ADR-037-Commit-Trailer-Governance.md).
+
 ## Tech Stack
 
 | Component          | Technology                                                    | ADR              |
