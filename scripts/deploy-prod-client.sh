@@ -1,0 +1,159 @@
+#!/bin/sh
+# Switch the production client to the LTS image promoted on main.
+# The inactive slot is validated before qatu-lb moves. This script does not
+# publish images and does not print key or vault material.
+set -eu
+
+if [ -n "${TRACKING_REPO_URL:-}" ] && [ -n "${TRACKING_REPOSITORY:-}" ] &&
+  [ "$TRACKING_REPO_URL" != "$TRACKING_REPOSITORY" ]; then
+  printf 'TRACKING_REPO_URL and TRACKING_REPOSITORY disagree.\n' >&2
+  exit 1
+fi
+TRACKING_REPO_URL="${TRACKING_REPO_URL:-${TRACKING_REPOSITORY:-https://github.com/JalaU-Capstones/tracking.git}}"
+TRACKING_REF="${TRACKING_REF:-main}"
+
+require_var() {
+  eval "value=\${$1:-}"
+  if [ -z "$value" ]; then
+    printf 'Missing required variable: %s\n' "$1" >&2
+    exit 1
+  fi
+}
+
+write_secret() {
+  dest="$1"
+  value="$2"
+  if [ -f "$value" ]; then
+    cp "$value" "$dest"
+  else
+    printf '%s\n' "$value" >"$dest"
+  fi
+  chmod 600 "$dest"
+}
+
+PKG_VERSION="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' package.json | head -1)"
+if ! printf '%s\n' "$PKG_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+  printf 'package.json version must be X.Y.Z, got: %s\n' "$PKG_VERSION" >&2
+  exit 1
+fi
+
+PROD_VERSION="${PROD_CLIENT_IMAGE_VERSION:-LTS-$PKG_VERSION}"
+if ! printf '%s\n' "$PROD_VERSION" | grep -Eq '^LTS-[0-9]+\.[0-9]+\.[0-9]+$'; then
+  printf 'Production client version must be LTS-X.Y.Z, got: %s\n' "$PROD_VERSION" >&2
+  exit 1
+fi
+if [ "$PROD_VERSION" != "LTS-$PKG_VERSION" ]; then
+  printf 'PROD_CLIENT_IMAGE_VERSION %s does not match package.json LTS-%s\n' \
+    "$PROD_VERSION" "$PKG_VERSION" >&2
+  exit 1
+fi
+
+PROD_IMAGE="${PROD_CLIENT_IMAGE:-ghcr.io/jalau-capstones/qatu-client:$PROD_VERSION}"
+IMAGE_TAG="${PROD_IMAGE##*:}"
+if [ "$IMAGE_TAG" != "$PROD_VERSION" ]; then
+  printf 'Production image tag %s and version %s disagree.\n' \
+    "$IMAGE_TAG" "$PROD_VERSION" >&2
+  exit 1
+fi
+
+require_var PROD_TARGET_HOST_IP
+require_var PROD_TARGET_SSH_USER
+require_var PROD_BASTION_HOST
+require_var PROD_BASTION_USER
+require_var PROD_PUBLIC_HOSTNAME
+require_var PROD_VAULT_PASSWORD
+require_var PROD_VAULT_YML
+require_var PROD_TARGET_SSH_KEY
+require_var PROD_BASTION_SSH_KEY
+
+if [ -n "${TRACKING_CLONE_TOKEN:-}" ]; then
+  GIT_USERNAME="${TRACKING_CLONE_USERNAME:-oauth2}"
+  GIT_PASSWORD="$TRACKING_CLONE_TOKEN"
+elif [ -n "${CI_JOB_TOKEN:-}" ]; then
+  GIT_USERNAME=gitlab-ci-token
+  GIT_PASSWORD="$CI_JOB_TOKEN"
+fi
+
+WORK="$(mktemp -d)"
+ASKPASS="$(mktemp)"
+cleanup() {
+  rm -f "$ASKPASS"
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+umask 077
+
+if [ -n "${GIT_PASSWORD:-}" ]; then
+  cat >"$ASKPASS" <<'EOF'
+#!/bin/sh
+case "$1" in
+  *Username*) printf '%s\n' "$GIT_USERNAME" ;;
+  *) printf '%s\n' "$GIT_PASSWORD" ;;
+esac
+EOF
+  chmod 700 "$ASKPASS"
+  export GIT_USERNAME GIT_PASSWORD GIT_ASKPASS="$ASKPASS"
+fi
+export GIT_TERMINAL_PROMPT=0
+
+printf 'Cloning tracking %s at %s\n' "$TRACKING_REPO_URL" "$TRACKING_REF"
+git clone --depth 1 --branch "$TRACKING_REF" "$TRACKING_REPO_URL" "$WORK/tracking"
+
+install -d -m 700 "$WORK/.ssh"
+write_secret "$WORK/.ssh/qatu-bastion" "$PROD_BASTION_SSH_KEY"
+write_secret "$WORK/.ssh/qatu-target" "$PROD_TARGET_SSH_KEY"
+cat >"$WORK/.ssh/config" <<EOF
+Host $PROD_BASTION_HOST
+  User $PROD_BASTION_USER
+  IdentityFile $WORK/.ssh/qatu-bastion
+  IdentitiesOnly yes
+  StrictHostKeyChecking accept-new
+EOF
+chmod 600 "$WORK/.ssh/config"
+export ANSIBLE_SSH_ARGS="-F $WORK/.ssh/config"
+
+write_secret "$WORK/tracking/inventories/prod/group_vars/all/vault.yml" "$PROD_VAULT_YML"
+if [ -f "$PROD_VAULT_PASSWORD" ]; then
+  VAULT_PASS_FILE="$PROD_VAULT_PASSWORD"
+else
+  VAULT_PASS_FILE="$WORK/vault-pass"
+  printf '%s\n' "$PROD_VAULT_PASSWORD" >"$VAULT_PASS_FILE"
+  chmod 600 "$VAULT_PASS_FILE"
+fi
+
+export TARGET_HOST_IP="$PROD_TARGET_HOST_IP"
+export TARGET_SSH_USER="$PROD_TARGET_SSH_USER"
+export BASTION_HOST="$PROD_BASTION_HOST"
+export BASTION_USER="$PROD_BASTION_USER"
+export PUBLIC_HOSTNAME="$PROD_PUBLIC_HOSTNAME"
+export USER_KEY_PATH="$WORK/.ssh/qatu-target"
+export CLIENT_IMAGE="$PROD_IMAGE"
+export CLIENT_IMAGE_VERSION="$PROD_VERSION"
+export DEPLOYMENT_SHA="${DEPLOYMENT_SHA:-${CI_COMMIT_SHA:-${GITHUB_SHA:-unknown}}}"
+
+cd "$WORK/tracking"
+ansible-galaxy collection install -r requirements.yml -p collections
+export ANSIBLE_CONFIG="$WORK/tracking/ansible.cfg"
+export ANSIBLE_COLLECTIONS_PATH="$WORK/tracking/collections"
+export PATH="$HOME/.local/bin:$PATH"
+
+umask 077
+cat >.env <<EOF
+TARGET_HOST_IP=$PROD_TARGET_HOST_IP
+TARGET_SSH_USER=$PROD_TARGET_SSH_USER
+BASTION_HOST=$PROD_BASTION_HOST
+BASTION_USER=$PROD_BASTION_USER
+PUBLIC_HOSTNAME=$PROD_PUBLIC_HOSTNAME
+USER_KEY_PATH=$WORK/.ssh/qatu-target
+CLIENT_IMAGE=$CLIENT_IMAGE
+CLIENT_IMAGE_VERSION=$CLIENT_IMAGE_VERSION
+DEPLOYMENT_SHA=$DEPLOYMENT_SHA
+EOF
+chmod 600 .env
+
+. ./scripts/load-env.sh
+printf 'Switching production traffic to %s after slot validation\n' "$CLIENT_IMAGE"
+ansible-playbook \
+  -i inventories/prod/hosts.yml \
+  playbooks/deploy-prod-client.yml \
+  --vault-password-file "$VAULT_PASS_FILE"

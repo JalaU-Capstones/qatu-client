@@ -34,3 +34,34 @@ jobs:
           GITLAB_IMAGE: ${{ vars.GITLAB_IMAGE }}
           LTS_OUTAGE_NOTE: ${{ github.event.inputs.outage_note }}
         run: sh scripts/promote-lts.sh
+
+  deploy-prod:
+    name: deploy-prod
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    needs: promote
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Ansible
+        run: python3 -m pip install --user 'ansible>=9,<11'
+
+      - name: Switch production client after LTS promotion
+        env:
+          TRACKING_REF: main
+          TRACKING_REPO_URL: https://github.com/JalaU-Capstones/tracking.git
+          DEPLOYMENT_SHA: ${{ github.event.workflow_run.head_sha }}
+          PROD_TARGET_HOST_IP: ${{ vars.PROD_TARGET_HOST_IP }}
+          PROD_TARGET_SSH_USER: ${{ vars.PROD_TARGET_SSH_USER }}
+          PROD_BASTION_HOST: ${{ vars.PROD_BASTION_HOST }}
+          PROD_BASTION_USER: ${{ vars.PROD_BASTION_USER }}
+          PROD_PUBLIC_HOSTNAME: ${{ vars.PROD_PUBLIC_HOSTNAME }}
+          PROD_CLIENT_IMAGE: ${{ vars.PROD_CLIENT_IMAGE }}
+          PROD_CLIENT_IMAGE_VERSION: ${{ vars.PROD_CLIENT_IMAGE_VERSION }}
+          PROD_VAULT_PASSWORD: ${{ secrets.PROD_VAULT_PASSWORD }}
+          PROD_VAULT_YML: ${{ secrets.PROD_VAULT_YML }}
+          PROD_TARGET_SSH_KEY: ${{ secrets.PROD_TARGET_SSH_KEY }}
+          PROD_BASTION_SSH_KEY: ${{ secrets.PROD_BASTION_SSH_KEY }}
+        run: sh scripts/deploy-prod-client.sh
