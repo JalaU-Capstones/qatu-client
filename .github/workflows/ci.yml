@@ -37,6 +37,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Reject Co-authored-by commit trailers
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git log --format=%B "${{ github.event.pull_request.base.sha }}..HEAD" > commit-msg.txt
+          else
+            git log -1 --format=%B > commit-msg.txt
+          fi
+          sh scripts/check-commit-msg.sh commit-msg.txt
+          rm -f commit-msg.txt
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -361,3 +373,42 @@ jobs:
             org.opencontainers.image.title=Qatu Client
             org.opencontainers.image.source=https://github.com/JalaU-Capstones/qatu-client
             org.opencontainers.image.revision=${{ github.sha }}
+
+  deploy-dev:
+    name: Deploy Development Client
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [publish-image]
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Ansible
+        run: python3 -m pip install --user 'ansible>=9,<11'
+
+      - name: Recreate Development Client
+        env:
+          DEV_VAULT_PASSWORD: ${{ secrets.DEV_VAULT_PASSWORD }}
+          DEV_VAULT_YML: ${{ secrets.DEV_VAULT_YML }}
+          DEV_TARGET_SSH_KEY: ${{ secrets.DEV_TARGET_SSH_KEY }}
+          DEV_BASTION_SSH_KEY: ${{ secrets.DEV_BASTION_SSH_KEY }}
+          DEV_REGISTRY_TOKEN: ${{ secrets.DEV_REGISTRY_TOKEN }}
+          DEV_TARGET_HOST_IP: ${{ vars.DEV_TARGET_HOST_IP }}
+          DEV_TARGET_SSH_USER: ${{ vars.DEV_TARGET_SSH_USER }}
+          DEV_BASTION_HOST: ${{ vars.DEV_BASTION_HOST }}
+          DEV_BASTION_USER: ${{ vars.DEV_BASTION_USER }}
+          DEV_PUBLIC_HOSTNAME: ${{ vars.DEV_PUBLIC_HOSTNAME }}
+          DEV_FRONTEND_URL: ${{ vars.DEV_FRONTEND_URL }}
+          DEV_API_URL: ${{ vars.DEV_API_URL }}
+          DEV_CORS_ALLOWED_ORIGINS: ${{ vars.DEV_CORS_ALLOWED_ORIGINS }}
+          DEV_CLIENT_IMAGE: ${{ vars.DEV_CLIENT_IMAGE }}
+          DEV_CLIENT_IMAGE_VERSION: ${{ vars.DEV_CLIENT_IMAGE_VERSION }}
+          CLIENT_INTERNAL_PORT: ${{ vars.CLIENT_INTERNAL_PORT || '8080' }}
+          DEV_REGISTRY_REPOSITORY: ${{ vars.DEV_REGISTRY_REPOSITORY }}
+          DEV_REGISTRY_HOST: ${{ vars.DEV_REGISTRY_HOST }}
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          sh scripts/deploy-dev-client.sh
