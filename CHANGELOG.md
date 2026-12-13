@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.2.0 - 2026-12-13
+
+### Added
+- Automated Development deployment workflow (`deploy-dev`) using Ansible Recreate strategy across GitLab CI and GitHub Actions.
+- Post-deploy runtime `/config.js` verification (`Cache-Control: no-store` and public-only keys), CI/CD variable documentation, and live workflow badges in `README.md`.
+- Enforce commit-msg trailer governance hook and CI validation (`ADR-037`).
+
 All notable changes to Qatu Client will be documented in this file.
 
 ## v3.1.0 - 2026-12-06
