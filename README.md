@@ -12,6 +12,13 @@ Frontend client for the Qatu Marketplace, a digital marketplace for buyers and s
 - There is no manual image publish workflow. The tag version must match `package.json.version`.
 - All CI jobs must pass before image publication or main-branch CD promotion. GitHub CD uses `workflow_run` after successful `main` CI; GitLab CD uses explicit `needs` dependencies.
 
+## Commit Message Governance
+
+- Commits must not contain `Co-authored-by:` trailers, regardless of the author identity.
+- Enable the hook once per clone: `git config core.hooksPath .githooks`.
+- The hook runs `scripts/check-commit-msg.sh`; both CI platforms run the same script in the `compile` job, so `git commit --no-verify` does not bypass enforcement.
+- See [ADR-037: Commit Trailer Governance](https://github.com/JalaU-Capstones/grupo-2.wiki/blob/main/ADR-037-Commit-Trailer-Governance.md).
+
 ## Tech Stack
 
 | Component          | Technology                                                    | ADR              |
