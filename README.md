@@ -1,6 +1,7 @@
 # Qatu Marketplace Frontend Client
 
-![CI Status](https://img.shields.io/badge/CI-Passing-brightgreen)
+[![CI Status](https://github.com/JalaU-Capstones/qatu-client/actions/workflows/ci.yml/badge.svg)](https://github.com/JalaU-Capstones/qatu-client/actions/workflows/ci.yml)
+[![CD Status](https://github.com/JalaU-Capstones/qatu-client/actions/workflows/cd.yml/badge.svg)](https://github.com/JalaU-Capstones/qatu-client/actions/workflows/cd.yml)
 
 Frontend client for the Qatu Marketplace, a digital marketplace for buyers and sellers. Built as the capstone project for Jala University SD4.
 
@@ -11,6 +12,16 @@ Frontend client for the Qatu Marketplace, a digital marketplace for buyers and s
 - Branch builds and non-matching tags do not build or publish images.
 - There is no manual image publish workflow. The tag version must match `package.json.version`.
 - All CI jobs must pass before image publication or main-branch CD promotion. GitHub CD uses `workflow_run` after successful `main` CI; GitLab CD uses explicit `needs` dependencies.
+- `deploy-dev` runs automatically after `push-image` on an exact `vX.Y.Z` tag. It recreates the Development client with Ansible (`client_recreate: always`, Recreate strategy) and validates `/healthz` plus `/config.js` after the container starts.
+- `promote` runs on `main` after the Dev checks and copies `DEV-X.Y.Z` to `LTS-X.Y.Z` in GHCR and the GitLab Container Registry. Production consumes only LTS tags.
+- The published image reads public configuration from `/config.js` at runtime. Nginx serves that file with `Cache-Control: no-store`, so `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` can change without rebuilding the image.
+
+## Commit Message Governance
+
+- Commits must not contain `Co-authored-by:` trailers, regardless of the author identity.
+- Enable the hook once per clone: `git config core.hooksPath .githooks`.
+- The hook runs `scripts/check-commit-msg.sh`; both CI platforms run the same script in the `compile` job, so `git commit --no-verify` does not bypass enforcement.
+- See [ADR-037: Commit Trailer Governance](https://github.com/JalaU-Capstones/grupo-2.wiki/blob/main/ADR-037-Commit-Trailer-Governance.md).
 
 ## Tech Stack
 
@@ -126,13 +137,13 @@ make network
 make up-dev
 ```
 
-For production, set `DEPLOY_MODE=production`, use Supabase Cloud values in the
-API and client configuration, and build the client with the correct public
-Vite values. The client image's Vite configuration is baked in at build time:
-GitHub repository variables or GitLab CI/CD variables `VITE_SUPABASE_URL` and
-`VITE_SUPABASE_ANON_KEY` must contain the Cloud project values. The published
-SPA uses `VITE_API_BASE_URL=/v1`;
-nginx routes that path to `qatu-api:3000` over `qatu-net`.
+For production, set `DEPLOY_MODE=production` and use Supabase Cloud values in
+the API and client configuration. The client image reads its public Vite
+values from `/config.js` at container startup, not at build time, so
+`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_BASE_URL` can be
+changed without rebuilding the image. The published SPA uses
+`VITE_API_BASE_URL=/v1`; nginx routes that path to `qatu-api:3000` over
+`qatu-net`. Nginx serves `/config.js` with `Cache-Control: no-store`.
 Set `SUPABASE_STORAGE_HOST` to the hostname from the Supabase project URL
 (hostname only, with no scheme, port, or path). The runtime image validates
 this value and renders the storage proxy config at container startup, so the
@@ -148,20 +159,20 @@ prerequisites, networking, CI image publishing, and operational commands.
 
 ## Environment Variables Reference
 
-| Variable                 | Purpose                                           | Development value          | Production value                |
-| ------------------------ | ------------------------------------------------- | -------------------------- | ------------------------------- |
-| `DEPLOY_MODE`            | Selects the documented deployment configuration   | `development`              | `production`                    |
-| `VITE_API_BASE_URL`      | Browser-visible API base URL (baked into the SPA) | `http://localhost:3000/v1` | `/v1` (nginx proxy)             |
-| `VITE_SUPABASE_URL`      | Supabase Auth URL (baked into the SPA)            | `http://localhost:54321`   | `https://<project>.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | Public Supabase anon key (baked into the SPA)     | Local project's anon key   | Cloud project's anon key        |
-| `SUPABASE_STORAGE_HOST`  | Runtime Nginx storage-proxy hostname              | Not used                   | `<project-ref>.supabase.co`     |
-| `CLIENT_DEV_PORT`        | Host port for the Docker Vite server              | `5173`                     | Not used                        |
-| `CLIENT_PORT`            | Host port for the production edge proxy           | Optional                   | `80` or configured ingress port |
+| Variable                 | Purpose                                             | Development value          | Production value                |
+| ------------------------ | --------------------------------------------------- | -------------------------- | ------------------------------- |
+| `DEPLOY_MODE`            | Selects the documented deployment configuration     | `development`              | `production`                    |
+| `VITE_API_BASE_URL`      | Browser-visible API base URL (runtime `/config.js`) | `http://localhost:3000/v1` | `/v1` (nginx proxy)             |
+| `VITE_SUPABASE_URL`      | Supabase Auth URL (runtime `/config.js`)            | `http://localhost:54321`   | `https://<project>.supabase.co` |
+| `VITE_SUPABASE_ANON_KEY` | Public Supabase anon key (runtime `/config.js`)     | Local project's anon key   | Cloud project's anon key        |
+| `SUPABASE_STORAGE_HOST`  | Runtime Nginx storage-proxy hostname                | Not used                   | `<project-ref>.supabase.co`     |
+| `CLIENT_DEV_PORT`        | Host port for the Docker Vite server                | `5173`                     | Not used                        |
+| `CLIENT_PORT`            | Host port for the production edge proxy             | Optional                   | `80` or configured ingress port |
 
-`VITE_*` settings are build-time values. Setting them in a running container
-does not change an already-built SPA; rebuild and publish the image after
-changing them. `SUPABASE_STORAGE_HOST` is runtime-only and can be changed
-without rebuilding the image.
+`VITE_*` settings are runtime values injected into `/config.js` when the
+container starts. Change the container environment and restart it; no image
+rebuild is required. `SUPABASE_STORAGE_HOST` is also runtime-only and can be
+changed without rebuilding the image.
 
 ## Secrets & Security Notes
 
@@ -176,10 +187,11 @@ only.
 - **Nginx restarts on startup:** inspect `docker compose logs client`. The
   `/v1` upstream is `qatu-api` on `qatu-net`; confirm both containers join
   that network. The client no longer depends on `host.docker.internal`.
-- **Supabase initialization fails in the browser:** set both production
-  `VITE_SUPABASE_*` repository variables and rebuild the image.
-- **API calls fail after deployment:** confirm `VITE_API_BASE_URL=/v1` was
-  baked into the image and the API health endpoint is healthy.
+- **Supabase initialization fails in the browser:** set the runtime
+  `VITE_SUPABASE_*` values and restart the container; no rebuild is required.
+- **API calls fail after deployment:** confirm `/config.js` returns
+  `VITE_API_BASE_URL=/v1` with `Cache-Control: no-store`, and the API health
+  endpoint is healthy.
 - **Image proxy container exits at startup:** set `SUPABASE_STORAGE_HOST` to
   the Supabase project hostname only (no `https://`, port, or path).
 
@@ -201,3 +213,39 @@ Detailed documentation is available in the `.docs/` directory:
 ## License
 
 MIT
+
+### CD variables and secrets
+
+Set these in the CI provider. Do not commit real values.
+
+| Name                       | Status                    | Scope                                       | Purpose / format                                                            |
+| -------------------------- | ------------------------- | ------------------------------------------- | --------------------------------------------------------------------------- |
+| `DEV_TARGET_HOST_IP`       | Mandatory                 | GitHub variable / GitLab protected variable | Development target IP or hostname                                           |
+| `DEV_TARGET_SSH_USER`      | Mandatory                 | GitHub variable / GitLab protected variable | Development SSH user                                                        |
+| `DEV_BASTION_HOST`         | Mandatory                 | GitHub variable / GitLab protected variable | Development bastion hostname                                                |
+| `DEV_BASTION_USER`         | Mandatory                 | GitHub variable / GitLab protected variable | Development bastion user                                                    |
+| `DEV_PUBLIC_HOSTNAME`      | Mandatory                 | GitHub variable / GitLab protected variable | Development public hostname                                                 |
+| `DEV_VAULT_YML`            | Mandatory                 | GitHub/GitLab secret or file variable       | Encrypted development Ansible Vault YAML                                    |
+| `DEV_VAULT_PASSWORD`       | Mandatory                 | GitHub/GitLab masked secret                 | Development Vault password                                                  |
+| `DEV_TARGET_SSH_KEY`       | Mandatory                 | GitHub/GitLab secret or file variable       | Development target PEM private key                                          |
+| `DEV_BASTION_SSH_KEY`      | Mandatory                 | GitHub/GitLab secret or file variable       | Development bastion PEM private key                                         |
+| `GITLAB_IMAGE`             | Mandatory (GitHub mirror) | GitHub variable                             | Target GitLab Container Registry path (`registry.gitlab.com/...`)           |
+| `GITLAB_REGISTRY`          | Mandatory (GitHub mirror) | GitHub secret                               | GitLab Container Registry host (`registry.gitlab.com`)                      |
+| `GITLAB_REGISTRY_USER`     | Mandatory (GitHub mirror) | GitHub secret                               | GitLab Container Registry deploy username                                   |
+| `GITLAB_REGISTRY_PASSWORD` | Mandatory (GitHub mirror) | GitHub masked secret                        | GitLab Container Registry deploy token or password                          |
+| `SONAR_HOST_URL`           | Mandatory (CI)            | GitHub/GitLab secret or variable            | SonarQube server URL                                                        |
+| `SONAR_TOKEN`              | Mandatory (CI)            | GitHub/GitLab masked secret                 | SonarQube authentication token                                              |
+| `DEV_CLIENT_IMAGE`         | Optional                  | Development deploy                          | Explicit image, for example `ghcr.io/jalau-capstones/qatu-client:DEV-3.2.0` |
+| `DEV_CLIENT_IMAGE_VERSION` | Optional                  | Development deploy                          | `DEV-X.Y.Z`; if set it must match `DEV_CLIENT_IMAGE`                        |
+| `CLIENT_INTERNAL_PORT`     | Optional                  | Development deploy                          | Internal container port override for `qatu-client`                          |
+| `DEV_REGISTRY_REPOSITORY`  | Optional                  | Latest-tag lookup                           | Repository path; defaults to `ghcr.io/jalau-capstones/qatu-client`          |
+| `DEV_REGISTRY_HOST`        | Optional                  | Latest-tag lookup                           | Registry host; defaults to `ghcr.io`                                        |
+| `DEV_REGISTRY_TOKEN`       | Optional secret           | Latest-tag lookup                           | Registry credential for authenticated/rate-limited lookups                  |
+| `DEV_FRONTEND_URL`         | Optional                  | Development Ansible                         | Frontend URL override                                                       |
+| `DEV_API_URL`              | Optional                  | Development Ansible                         | API URL override                                                            |
+| `DEV_CORS_ALLOWED_ORIGINS` | Optional                  | Development Ansible                         | CORS allowlist override                                                     |
+| `TRACKING_CLONE_TOKEN`     | Optional                  | GitHub/GitLab secret / CI variable          | Optional private tracking repository checkout token                         |
+| `TRACKING_CLONE_USERNAME`  | Optional                  | GitHub/GitLab variable                      | Username paired with `TRACKING_CLONE_TOKEN`                                 |
+| `TRACKING_REF`             | Optional                  | Deploy scripts                              | Tracking branch; defaults to `main`                                         |
+| `TRACKING_REPO_URL`        | Optional                  | Development deploy scripts                  | Defaults to `https://github.com/JalaU-Capstones/tracking.git`               |
+| `TRACKING_REPOSITORY`      | Optional                  | Development deploy scripts                  | Tracking repository slug (`owner/repo`) override                            |
