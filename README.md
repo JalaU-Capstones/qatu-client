@@ -257,7 +257,7 @@ Set these in the CI provider. Do not commit real values.
 | `PROD_PUBLIC_HOSTNAME`      | Mandatory for production  | GitHub variable / GitLab protected variable | Production public hostname                                                             |
 | `PROD_VAULT_YML`            | Mandatory for production  | GitHub/GitLab secret or file variable       | Encrypted production Ansible Vault YAML                                                |
 | `PROD_VAULT_PASSWORD`       | Mandatory for production  | GitHub/GitLab masked secret                 | Production Vault password                                                              |
-| `PROD_TARGET_SSH_KEY`       | Mandatory for production  | GitHub/GitLab secret or file variable       | Production target PEM private key                                                      |
-| `PROD_BASTION_SSH_KEY`      | Mandatory for production  | GitHub/GitLab secret or file variable       | Production bastion PEM private key                                                     |
+| `PROD_TARGET_SSH_KEY`       | Mandatory for production  | GitHub secret, GitLab base64 env var        | Production target PEM. GitLab stores that PEM as one base64 line.                      |
+| `PROD_BASTION_SSH_KEY`      | Mandatory for production  | GitHub secret, GitLab base64 env var        | Production bastion PEM. GitLab stores that PEM as one base64 line.                     |
 | `PROD_CLIENT_IMAGE`         | Optional                  | Production deploy                           | Explicit `ghcr.io/jalau-capstones/qatu-client:LTS-X.Y.Z`. Defaults from `package.json` |
 | `PROD_CLIENT_IMAGE_VERSION` | Optional                  | Production deploy                           | `LTS-X.Y.Z`. Must match `package.json` when set                                        |
