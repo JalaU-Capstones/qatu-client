@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.2.2 - 2026-12-14
+
+### CI/CD
+
+- Added dynamic latest `LTS-X.Y.Z` client-image resolution, the same-version
+  Blue/Green guard, `DEPLOY_FORCE` opt-in, and cold-start Blue routing.
+- Documented API/client Blue/Green cutover, smoke verification, and protected rollback.
+
 ## v3.2.1 - 2026-12-13
 
 ### Added

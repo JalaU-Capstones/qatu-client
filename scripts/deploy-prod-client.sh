@@ -55,20 +55,39 @@ PY
   chmod 600 "$dest"
 }
 
-PKG_VERSION="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' package.json | head -1)"
-if ! printf '%s\n' "$PKG_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-  printf 'package.json version must be X.Y.Z, got: %s\n' "$PKG_VERSION" >&2
-  exit 1
+resolve_latest_lts_tag() {
+  token="$(curl --fail --silent --show-error --max-time 10 \
+    'https://ghcr.io/token?service=ghcr.io&scope=repository:jalau-capstones/qatu-client:pull' |
+    python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+  curl --fail --silent --show-error --max-time 20 \
+    -H "Authorization: Bearer $token" \
+    'https://ghcr.io/v2/jalau-capstones/qatu-client/tags/list?n=1000' |
+    python3 -c 'import json,re,sys; tags=json.load(sys.stdin).get("tags",[]); matches=sorted((t for t in tags if re.fullmatch(r"LTS-[0-9]+\.[0-9]+\.[0-9]+",t)), key=lambda t: tuple(map(int,t[4:].split(".")))); print(matches[-1] if matches else "")'
+}
+
+resolve_ci_alias() {
+  primary="$1"
+  alias="$2"
+  eval "primary_value=\${$primary:-}"
+  eval "alias_value=\${$alias:-}"
+  if [ -n "$primary_value" ]; then printf '%s' "$primary_value"; else printf '%s' "$alias_value"; fi
+}
+
+PROD_CLIENT_IMAGE="$(resolve_ci_alias PROD_CLIENT_IMAGE CLIENT_IMAGE)"
+PROD_CLIENT_IMAGE_VERSION="$(resolve_ci_alias PROD_CLIENT_IMAGE_VERSION CLIENT_IMAGE_VERSION)"
+
+if [ -z "$PROD_CLIENT_IMAGE" ] && [ -z "$PROD_CLIENT_IMAGE_VERSION" ]; then
+  PROD_VERSION="$(resolve_latest_lts_tag)"
+elif [ -n "$PROD_CLIENT_IMAGE" ] && [ -z "$PROD_CLIENT_IMAGE_VERSION" ]; then
+  PROD_VERSION="${PROD_CLIENT_IMAGE##*:}"
+elif [ -z "$PROD_CLIENT_IMAGE" ] && [ -n "$PROD_CLIENT_IMAGE_VERSION" ]; then
+  PROD_VERSION="$PROD_CLIENT_IMAGE_VERSION"
+else
+  PROD_VERSION="$PROD_CLIENT_IMAGE_VERSION"
 fi
 
-PROD_VERSION="${PROD_CLIENT_IMAGE_VERSION:-LTS-$PKG_VERSION}"
 if ! printf '%s\n' "$PROD_VERSION" | grep -Eq '^LTS-[0-9]+\.[0-9]+\.[0-9]+$'; then
   printf 'Production client version must be LTS-X.Y.Z, got: %s\n' "$PROD_VERSION" >&2
-  exit 1
-fi
-if [ "$PROD_VERSION" != "LTS-$PKG_VERSION" ]; then
-  printf 'PROD_CLIENT_IMAGE_VERSION %s does not match package.json LTS-%s\n' \
-    "$PROD_VERSION" "$PKG_VERSION" >&2
   exit 1
 fi
 
@@ -154,6 +173,7 @@ export USER_KEY_PATH="$WORK/.ssh/qatu-target"
 export CLIENT_IMAGE="$PROD_IMAGE"
 export CLIENT_IMAGE_VERSION="$PROD_VERSION"
 export DEPLOYMENT_SHA="${DEPLOYMENT_SHA:-${CI_COMMIT_SHA:-${GITHUB_SHA:-unknown}}}"
+export DEPLOY_FORCE="${DEPLOY_FORCE:-false}"
 
 cd "$WORK/tracking"
 ansible-galaxy collection install -r requirements.yml -p collections
@@ -172,6 +192,7 @@ USER_KEY_PATH=$WORK/.ssh/qatu-target
 CLIENT_IMAGE=$CLIENT_IMAGE
 CLIENT_IMAGE_VERSION=$CLIENT_IMAGE_VERSION
 DEPLOYMENT_SHA=$DEPLOYMENT_SHA
+DEPLOY_FORCE=$DEPLOY_FORCE
 EOF
 chmod 600 .env
 
