@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.2.1 - 2026-12-13
+
+### Added
+
+- Production blue/green deployment for the client. After LTS promotion, GitLab CI and GitHub Actions start the inactive slot, check `/healthz` and `/config.js`, and switch `qatu-lb` only when those checks pass.
+
 ## v3.2.0 - 2026-12-13
 
 ### Added
