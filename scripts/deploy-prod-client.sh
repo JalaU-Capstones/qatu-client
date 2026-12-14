@@ -26,8 +26,32 @@ write_secret() {
   if [ -f "$value" ]; then
     cp "$value" "$dest"
   else
-    printf '%s\n' "$value" >"$dest"
+    python3 - "$value" >"$dest" <<'PY'
+import base64
+import sys
+
+value = sys.argv[1].strip()
+if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+    value = value[1:-1]
+
+value = value.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\r", "\n")
+
+# GitLab CI stores the prod PEM as one base64 line. GitHub keeps the PEM text.
+if "-----BEGIN " not in value and " " not in value and "\n" not in value:
+    try:
+        decoded = base64.b64decode(value, validate=True)
+        text = decoded.decode("utf-8")
+        if "-----BEGIN " in text:
+            value = text
+    except Exception:
+        pass
+
+sys.stdout.write(value.rstrip("\r\n") + "\n")
+PY
   fi
+  chmod 600 "$dest"
+  sed 's/\r$//' "$dest" >"$dest.normalized"
+  mv "$dest.normalized" "$dest"
   chmod 600 "$dest"
 }
 
