@@ -33,6 +33,7 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLAB_IMAGE: ${{ vars.GITLAB_IMAGE }}
           LTS_OUTAGE_NOTE: ${{ github.event.inputs.outage_note }}
+          LTS_RESYNC: true
         run: sh scripts/promote-lts.sh
 
   deploy-prod:

@@ -263,6 +263,7 @@ Set these in the CI provider. Do not commit real values.
 | `PROD_CLIENT_IMAGE_VERSION`             | Optional                  | Production deploy                           | `LTS-X.Y.Z`. Must match `package.json` when set                                        |
 | `DEPLOY_FORCE`                          | Optional                  | Deploy script/playbook env                  | `true` forces a same-version cutover; default `false`                                  |
 | `CLIENT_IMAGE` / `CLIENT_IMAGE_VERSION` | Optional alias            | Deploy script/playbook env                  | Aliases for `PROD_CLIENT_IMAGE*` production candidates                                 |
+| `LTS_RESYNC`                            | Optional                  | GitHub/GitLab promote env                   | `true` permits repair of a matching release LTS tag; default `false`                   |
 
 See [Production Blue/Green release and rollback](.docs/BLUE-GREEN-PRODUCTION.md)
 for API/client slot behavior, dynamic LTS resolution, duplicate guards,
