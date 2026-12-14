@@ -7,6 +7,7 @@
 - Added dynamic latest `LTS-X.Y.Z` client-image resolution, the same-version
   Blue/Green guard, `DEPLOY_FORCE` opt-in, and cold-start Blue routing.
 - Documented API/client Blue/Green cutover, smoke verification, and protected rollback.
+- Added explicit `LTS_RESYNC=true` promotion repair for stale matching release tags.
 
 ## v3.2.1 - 2026-12-13
 
