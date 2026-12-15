@@ -12,7 +12,37 @@ export const FORGOT_PASSWORD_RATE_LIMIT_MESSAGE =
 export const FORGOT_PASSWORD_FAILURE_MESSAGE =
   'No pudimos procesar la solicitud. Revisa tu conexión e inténtalo de nuevo.';
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/**
+ * Validates an email address without a backtracking regex. The former
+ * `/^[^\s@]+@[^\s@]+\.[^\s@]+$/` pattern was flagged as a ReDoS hotspot by
+ * static analysis, so this performs index lookups plus a single-character
+ * whitespace probe (no quantifiers, therefore no backtracking).
+ *
+ * @param {string} email
+ * @returns {boolean}
+ */
+function isValidEmail(email) {
+  if (typeof email !== 'string' || email.length > 254 || /\s/.test(email)) {
+    return false;
+  }
+
+  const atIndex = email.indexOf('@');
+  if (atIndex <= 0 || atIndex !== email.lastIndexOf('@')) {
+    return false;
+  }
+
+  const local = email.slice(0, atIndex);
+  const domain = email.slice(atIndex + 1);
+  const dotIndex = domain.lastIndexOf('.');
+
+  return (
+    local.length <= 64 &&
+    dotIndex > 0 &&
+    dotIndex < domain.length - 1 &&
+    !domain.startsWith('.') &&
+    !domain.endsWith('.')
+  );
+}
 
 /**
  * ViewModel for the `/forgot-password` page (ADR-022).
@@ -76,7 +106,7 @@ export class ForgotPasswordViewModel {
     if (this.isSubmitting) return false;
 
     const email = this.email.trim();
-    if (!EMAIL_PATTERN.test(email)) {
+    if (!isValidEmail(email)) {
       this.errorMessage = 'Ingresa un correo electrónico válido.';
       this.submitted = false;
       this._notify();

@@ -55,6 +55,58 @@ describe('ForgotPasswordViewModel', () => {
     expect(authApi.requestPasswordRecovery).not.toHaveBeenCalled();
   });
 
+  it('accepts subdomains, plus tags, mixed case and single-character locals', async () => {
+    const submitEmail = async (value) => {
+      viewModel.setEmail(value);
+      return viewModel.submit();
+    };
+
+    expect(await submitEmail('first.last+tag@sub.example.co')).toBeTrue();
+    expect(await submitEmail('a@b.co')).toBeTrue();
+    expect(await submitEmail('Buyer@Example.COM')).toBeTrue();
+
+    expect(authApi.requestPasswordRecovery.calls.allArgs()).toEqual([
+      ['first.last+tag@sub.example.co'],
+      ['a@b.co'],
+      ['Buyer@Example.COM'],
+    ]);
+  });
+
+  it('accepts the maximum local-part and total lengths', async () => {
+    const local64 = 'a'.repeat(64);
+    viewModel.setEmail(`${local64}@example.com`);
+    expect(await viewModel.submit()).toBeTrue();
+
+    const domain189 = `${'b'.repeat(185)}.com`;
+    const email254 = `${local64}@${domain189}`;
+    expect(email254.length).toBe(254);
+    viewModel.setEmail(email254);
+    expect(await viewModel.submit()).toBeTrue();
+  });
+
+  it('rejects malformed addresses without calling the API', async () => {
+    const expectInvalid = async (value) => {
+      const callsBefore = authApi.requestPasswordRecovery.calls.count();
+      viewModel.setEmail(value);
+
+      expect(await viewModel.submit()).toBeFalse();
+      expect(viewModel.errorMessage).toBe('Ingresa un correo electrónico válido.');
+      expect(authApi.requestPasswordRecovery.calls.count()).toBe(callsBefore);
+    };
+
+    await expectInvalid('');
+    await expectInvalid('a@b');
+    await expectInvalid('a@@b.com');
+    await expectInvalid('@example.com');
+    await expectInvalid('a@.example.com');
+    await expectInvalid('a@example.');
+    await expectInvalid('a b@example.com');
+    await expectInvalid('a\tb@example.com');
+    await expectInvalid('a\nb@example.com');
+    await expectInvalid(`${'a'.repeat(65)}@example.com`);
+    await expectInvalid(`${'a'.repeat(64)}@${'b'.repeat(190)}.com`);
+  });
+
   it('trims the email before sending it', async () => {
     viewModel.setEmail('  buyer@example.com  ');
 
