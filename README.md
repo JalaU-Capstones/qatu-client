@@ -268,3 +268,23 @@ Set these in the CI provider. Do not commit real values.
 See [Production Blue/Green release and rollback](.docs/BLUE-GREEN-PRODUCTION.md)
 for API/client slot behavior, dynamic LTS resolution, duplicate guards,
 automated rollback, protected manual rollback, and troubleshooting.
+
+### Workflow and script variable audit
+
+These additional inputs are referenced directly by `.github/workflows/`,
+`.gitlab-ci.yml`, or `scripts/`:
+
+| Name                                                                                                                 | Type                            | Purpose / expected format                                                                |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------- |
+| `PROD_TARGET_HOST_IP`, `PROD_TARGET_SSH_USER`, `PROD_BASTION_HOST`, `PROD_BASTION_USER`, `PROD_PUBLIC_HOSTNAME`      | Plain variables                 | Production SSH and public-host configuration.                                            |
+| `PROD_FRONTEND_URL`, `PROD_API_URL`, `PROD_CORS_ALLOWED_ORIGINS`                                                     | Plain variables                 | Production runtime URL and CORS settings.                                                |
+| `PROD_CLIENT_IMAGE`, `PROD_CLIENT_IMAGE_VERSION`                                                                     | Plain variables                 | Candidate image and matching `LTS-X.Y.Z` version.                                        |
+| `PROD_VAULT_PASSWORD`, `PROD_VAULT_YML`, `PROD_TARGET_SSH_KEY`, `PROD_BASTION_SSH_KEY`                               | Secrets/file variables          | Production vault and SSH material; never print or commit.                                |
+| `DEPLOY_FORCE`, `DEPLOYMENT_SHA`                                                                                     | Plain variables                 | Force defaults to `false`; optional provenance, while state records the resolved digest. |
+| `MATRIX_BASE_URL`, `MATRIX_ROUTES`, `MATRIX_SKIP_AUTH_ROUTES`, `PUPPETEER_EXECUTABLE_PATH`                           | Plain test variables            | Visual-matrix base URL, route filters, auth skip flag (`1`), and browser path.           |
+| `E2E_BASE_URL`, `E2E_API_BASE_URL`                                                                                   | Plain test variables            | Browser and API endpoints for `scripts/e2e-auth-cookies.mjs`.                            |
+| `GHCR_TOKEN`, `GHCR_USERNAME`, `GITLAB_IMAGE`, `GITLAB_REGISTRY`, `GITLAB_REGISTRY_USER`, `GITLAB_REGISTRY_PASSWORD` | Plain/secret registry variables | Image lookup and GitLab mirror publication credentials.                                  |
+
+All production GitHub variables are configured, including URL/CORS values and
+the current client LTS image/version. Production vault and SSH values remain
+provider secrets. GitLab jobs currently deploy only development.
