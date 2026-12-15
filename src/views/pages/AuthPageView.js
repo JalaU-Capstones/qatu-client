@@ -44,6 +44,7 @@ export class AuthPageView {
    * @param {Object} [options.authStore]
    * @param {Function} [options.onNavigate] Path-based navigation callback (e.g. router.navigate)
    * @param {Function} [options.onModeChange] Called with the new mode after a mode change
+   * @param {Function} [options.onForgotPassword] Called when the recovery link is clicked
    */
   constructor({
     mode = 'register',
@@ -51,6 +52,7 @@ export class AuthPageView {
     authStore,
     onNavigate = () => {},
     onModeChange = () => {},
+    onForgotPassword = null,
   } = {}) {
     this.viewModel = new AuthViewModel({
       initialMode: mode,
@@ -58,6 +60,7 @@ export class AuthPageView {
       authStore,
       onNavigate,
       onModeChange,
+      onForgotPassword: onForgotPassword || (() => onNavigate('/forgot-password')),
     });
     this.viewModel.applyOAuthErrorFeedback();
     this.view = new AuthView(this.viewModel);

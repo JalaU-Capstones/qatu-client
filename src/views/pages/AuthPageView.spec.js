@@ -599,6 +599,26 @@ describe('AuthPageView', () => {
         expect(view._unsubscribeMode).toBeNull();
         expect(container.children.length).toBe(0);
       });
+
+      it('navigates to /forgot-password from the login form', () => {
+        const onForgotPassword = jasmine.createSpy('onForgotPassword');
+        createView({ mode: 'login', onForgotPassword });
+        view.mount(container);
+
+        container.querySelector('.q-auth-login-panel .q-forgot-password-btn').click();
+
+        expect(onForgotPassword).toHaveBeenCalledTimes(1);
+      });
+
+      it('falls back to onNavigate("/forgot-password") when no callback is provided', () => {
+        const onNavigate = jasmine.createSpy('onNavigate');
+        createView({ mode: 'login', onNavigate });
+        view.mount(container);
+
+        container.querySelector('.q-auth-login-panel .q-forgot-password-btn').click();
+
+        expect(onNavigate).toHaveBeenCalledWith('/forgot-password');
+      });
     });
   })();
 })();

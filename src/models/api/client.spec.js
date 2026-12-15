@@ -76,12 +76,64 @@ describe('apiFetch', () => {
       expect(init.headers['X-CSRF-Token']).toBeUndefined();
     });
 
-    it('does NOT attach X-CSRF-Token on /auth/* paths', async () => {
+    it('does NOT attach X-CSRF-Token on allowlisted auth paths', async () => {
       document.cookie = 'csrf_token=abc123; path=/';
       fetchSpy.and.returnValue(Promise.resolve(new Response('{}', { status: 200 })));
       await apiFetch('/auth/login', { method: 'POST' });
+      await apiFetch('/auth/forgot-password', { method: 'POST' });
+      await apiFetch('/auth/recovery/exchange', { method: 'POST' });
+      const [, firstInit] = fetchSpy.calls.argsFor(0);
+      const [, secondInit] = fetchSpy.calls.argsFor(1);
+      const [, thirdInit] = fetchSpy.calls.argsFor(2);
+      expect(firstInit.headers['X-CSRF-Token']).toBeUndefined();
+      expect(secondInit.headers['X-CSRF-Token']).toBeUndefined();
+      expect(thirdInit.headers['X-CSRF-Token']).toBeUndefined();
+    });
+
+    it('attaches X-CSRF-Token on POST /auth/reset-password', async () => {
+      document.cookie = 'csrf_token=abc123; path=/';
+      fetchSpy.and.returnValue(Promise.resolve(new Response('{}', { status: 200 })));
+      await apiFetch('/auth/reset-password', { method: 'POST' });
       const [, init] = fetchSpy.calls.first().args;
-      expect(init.headers['X-CSRF-Token']).toBeUndefined();
+      expect(init.headers['X-CSRF-Token']).toBe('abc123');
+    });
+
+    it('attaches X-CSRF-Token on unknown paths under /auth/', async () => {
+      document.cookie = 'csrf_token=abc123; path=/';
+      fetchSpy.and.returnValue(Promise.resolve(new Response('{}', { status: 200 })));
+      await apiFetch('/auth/evil-mutation', { method: 'POST' });
+      const [, init] = fetchSpy.calls.first().args;
+      expect(init.headers['X-CSRF-Token']).toBe('abc123');
+    });
+
+    it('propagates recovery 401s without clearing the local session', async () => {
+      const errBody = JSON.stringify({
+        error: { code: 'INVALID_OR_EXPIRED_RECOVERY_TOKEN', message: 'Invalid or expired' },
+      });
+      fetchSpy.and.returnValue(Promise.resolve(new Response(errBody, { status: 401 })));
+
+      const exchange = await apiFetch('/auth/recovery/exchange', { method: 'POST' });
+      expect(exchange.status).toBe(401);
+      expect((await exchange.json()).error.code).toBe('INVALID_OR_EXPIRED_RECOVERY_TOKEN');
+
+      fetchSpy.and.returnValue(Promise.resolve(new Response(errBody, { status: 401 })));
+      const reset = await apiFetch('/auth/reset-password', { method: 'POST' });
+      expect(reset.status).toBe(401);
+      expect(authStore.clearSession).not.toHaveBeenCalled();
+    });
+
+    it('propagates GET /auth/me 401s without treating anonymous visitors as expired', async () => {
+      fetchSpy.and.returnValue(
+        Promise.resolve(
+          new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED' } }), { status: 401 })
+        )
+      );
+
+      const response = await apiFetch('/auth/me');
+
+      expect(response.status).toBe(401);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(authStore.clearSession).not.toHaveBeenCalled();
     });
   });
 
