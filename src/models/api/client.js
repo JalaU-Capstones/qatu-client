@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { getRuntimeConfig } from '../../config/runtimeConfig.js';
 import { authStore } from '../../store/authStore.js';
 import { DEFAULT_LOCALE, detectBrowserTimeZone } from '../../utils/localeTimeZone.js';
-import { getCsrfToken, isCsrfExemptPath, isMutatingMethod } from './csrf.js';
+import { getCsrfToken, isCsrfExemptPath, isMutatingMethod, isRecoveryAuthPath } from './csrf.js';
 
 /** Matches every PKCE verifier slot key (`*-code-verifier`). */
 export const PKCE_STORAGE_KEY_PATTERN = /-code-verifier$/;
@@ -120,6 +120,19 @@ async function _refreshSession() {
 }
 
 /**
+ * Session probes expect a 401 when the visitor is anonymous. Those 401s must
+ * reach the caller (e.g. `AuthBootstrapService`) instead of being converted
+ * into the global SESSION_EXPIRED failure.
+ *
+ * @param {string} path
+ * @returns {boolean}
+ */
+function isExpectedAuthFailure(path) {
+  const normalized = String(path || '').split(/[?#]/, 1)[0];
+  return normalized === '/auth/me';
+}
+
+/**
  * Authenticated fetch wrapper for the Qatu API. Sends cookies and the CSRF
  * header on mutating requests; on `REFRESH_REQUIRED` 401s it refreshes the
  * session and retries once, then throws SESSION_EXPIRED on failure.
@@ -145,7 +158,14 @@ export async function apiFetch(path, options = {}) {
   );
   const response = await sendRequest(url, rest, method, finalHeaders);
 
-  if (response.status !== 401 || isCsrfExemptPath(path)) return response;
+  if (
+    response.status !== 401 ||
+    isCsrfExemptPath(path) ||
+    isRecoveryAuthPath(path) ||
+    isExpectedAuthFailure(path)
+  ) {
+    return response;
+  }
   return handleUnauthorizedResponse({ response, path, url, rest, method, finalHeaders });
 }
 

@@ -4,12 +4,48 @@
  * The backend sets a `csrf_token` cookie on login/register/refresh. This
  * cookie is NOT HttpOnly — the frontend MUST read it and echo the value in
  * the `X-CSRF-Token` header on every state-changing request (POST/PATCH/PUT/
- * DELETE) EXCEPT the auth endpoints (`/auth/*`) which are exempt per the
- * backend contract and `components/parameters/csrf-token.yaml`.
+ * DELETE) EXCEPT the explicit auth allowlist below, which mirrors the backend
+ * `csrfMiddleware.js` allowlist. An explicit allowlist (not a `/auth/` path
+ * prefix) keeps `POST /auth/reset-password` CSRF-protected.
  *
  * Why not a store? The value lives in the cookie already; reading it is
  * cheap and idempotent. No need to mirror it in memory.
  */
+
+/**
+ * Auth endpoints that do not require the `X-CSRF-Token` header.
+ * Must stay in sync with the backend `CSRF_EXEMPT_PATHS` allowlist.
+ */
+export const CSRF_EXEMPT_PATHS = Object.freeze([
+  '/auth/register',
+  '/auth/login',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/oauth/exchange',
+  '/auth/forgot-password',
+  '/auth/recovery/exchange',
+]);
+
+/**
+ * Password-recovery endpoints. A `401` from these must reach the caller with
+ * its real backend code/message instead of triggering the global
+ * `SESSION_EXPIRED` hard-auth failure.
+ */
+export const RECOVERY_AUTH_PATHS = Object.freeze([
+  '/auth/recovery/exchange',
+  '/auth/reset-password',
+]);
+
+/**
+ * Strips the query string and hash so route matching only sees the path.
+ *
+ * @param {string} path
+ * @returns {string}
+ */
+function normalizePath(path) {
+  if (typeof path !== 'string') return '';
+  return path.split(/[?#]/, 1)[0];
+}
 
 /**
  * Reads a cookie value by name from `document.cookie`.
@@ -59,13 +95,26 @@ export function isMutatingMethod(method) {
 }
 
 /**
- * Returns `true` for paths exempt from CSRF. Mirrors the backend
- * `AUTH_PATH_PREFIX` in `csrfMiddleware.js`. Any future auth endpoint added
- * under `/auth/` is automatically exempt here, which matches the backend.
+ * Returns `true` for paths exempt from CSRF. Uses the explicit backend
+ * allowlist; paths that merely share the `/auth/` prefix (for example
+ * `/auth/reset-password`) are NOT exempt.
  *
  * @param {string} path  Relative API path (e.g. "/auth/login", "/cart/items")
  * @returns {boolean}
  */
 export function isCsrfExemptPath(path) {
-  return typeof path === 'string' && path.startsWith('/auth/');
+  const normalized = normalizePath(path);
+  return normalized !== '' && CSRF_EXEMPT_PATHS.includes(normalized);
+}
+
+/**
+ * Returns `true` for the password-recovery endpoints whose `401` responses
+ * must be surfaced as-is (expired/replayed link, wrong CSRF token).
+ *
+ * @param {string} path Relative API path.
+ * @returns {boolean}
+ */
+export function isRecoveryAuthPath(path) {
+  const normalized = normalizePath(path);
+  return normalized !== '' && RECOVERY_AUTH_PATHS.includes(normalized);
 }
