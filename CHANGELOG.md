@@ -1,5 +1,23 @@
 # Changelog
 
+## v4.0.0 - 2026-12-15
+
+### Added
+
+- Added polished `/forgot-password` and `/reset-password` experiences with
+  shared authentication-shell styling, responsive layouts, theme tokens,
+  focus states, and secondary navigation back to login.
+
+### Documentation
+
+- Documented the password recovery UI contract, local Supabase/Mailpit setup,
+  production email configuration, and the ADR-022/SP-35 release guidance.
+
+### Verification
+
+- Expanded component, callback-parameter, visual-matrix, authentication, and
+  password-recovery end-to-end coverage, including local email capture.
+
 ## v3.2.2 - 2026-12-14
 
 ### CI/CD
