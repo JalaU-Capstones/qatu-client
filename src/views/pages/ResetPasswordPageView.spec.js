@@ -68,6 +68,22 @@ describe('ResetPasswordPageView', () => {
     view.destroy();
   });
 
+  it('uses the hash callback format and keeps the auth card contract', async () => {
+    location = { search: '', hash: '#token_hash=hash-token&type=recovery' };
+    const view = buildView();
+
+    await flush();
+
+    expect(authApi.exchangePasswordRecovery).toHaveBeenCalledWith({
+      token_hash: 'hash-token',
+      type: 'recovery',
+    });
+    expect(
+      container.querySelector('.q-auth__card').classList.contains('q-glass-panel')
+    ).toBeFalse();
+    view.destroy();
+  });
+
   it('shows an invalid-link state with recovery actions', async () => {
     location = { search: '?type=recovery', hash: '' };
     const view = buildView();

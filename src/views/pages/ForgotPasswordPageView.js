@@ -69,7 +69,13 @@ export class ForgotPasswordPageView {
     this._submitButton = submit;
     submit.disabled = true;
 
-    form.append(field, hint, this._errorAlert, submit);
+    const login = document.createElement('button');
+    login.type = 'button';
+    login.className = 'q-auth__forgot q-recovery-login-link';
+    login.textContent = 'Volver a iniciar sesión';
+    login.addEventListener('click', () => this.viewModel.goToLogin());
+
+    form.append(field, hint, this._errorAlert, submit, login);
 
     this._successPanel = this._buildSuccessPanel();
     card.append(form, this._successPanel);

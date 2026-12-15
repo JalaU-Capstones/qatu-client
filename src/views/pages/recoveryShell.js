@@ -46,7 +46,9 @@ export function createRecoveryShell({ title, subtitle, headline, body }) {
   right.className = 'q-auth__right';
 
   const card = document.createElement('div');
-  card.className = 'q-auth__card q-glass-panel';
+  // /login and /register remove q-glass-panel after the legacy auth view is
+  // normalized. Build recovery with the same final auth-card contract.
+  card.className = 'q-auth__card';
 
   const brand = document.createElement('div');
   brand.className = 'q-auth__logo';

@@ -46,6 +46,20 @@ describe('ForgotPasswordPageView', () => {
     );
     expect(submit.disabled).toBeTrue();
     expect(container.querySelector('.q-recovery-success').hidden).toBeTrue();
+    expect(
+      container.querySelector('.q-auth__card').classList.contains('q-glass-panel')
+    ).toBeFalse();
+    expect(container.querySelector('.q-recovery-login-link').textContent).toBe(
+      'Volver a iniciar sesión'
+    );
+  });
+
+  it('offers a secondary link back to login before submitting', () => {
+    view.mount(container);
+
+    container.querySelector('.q-recovery-login-link').click();
+
+    expect(onNavigate).toHaveBeenCalledWith('/login');
   });
 
   it('sends the email and replaces the form with the generic acknowledgement', async () => {

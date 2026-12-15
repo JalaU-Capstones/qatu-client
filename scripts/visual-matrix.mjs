@@ -100,6 +100,8 @@ const ROUTES = [
   { name: 'about', path: '/about' },
   { name: 'login', path: '/login' },
   { name: 'register', path: '/register' },
+  { name: 'forgot-password', path: '/forgot-password' },
+  { name: 'reset-password', path: '/reset-password' },
   { name: 'catalog', path: '/products' },
   { name: 'stores', path: '/stores' },
   { name: 'seller-store', path: '/stores/@taller_illimani' },
@@ -1520,6 +1522,23 @@ for (const route of activeRoutes) {
                 header: check('.q-header'),
                 authPage: check('.q-auth-page'),
                 card: check('.q-auth-card'),
+                footer: check('.q-footer'),
+              };
+            case 'forgot-password':
+              return {
+                header: check('.q-header'),
+                recoveryPage: check('.q-recovery-page'),
+                card: check('.q-auth__card'),
+                emailInput: check('#q-forgot-email'),
+                loginLink: check('.q-recovery-login-link'),
+                footer: check('.q-footer'),
+              };
+            case 'reset-password':
+              return {
+                header: check('.q-header'),
+                recoveryPage: check('.q-recovery-page'),
+                card: check('.q-auth__card'),
+                invalidState: check('.q-recovery-status'),
                 footer: check('.q-footer'),
               };
             case 'about':

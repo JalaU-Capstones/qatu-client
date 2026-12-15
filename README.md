@@ -60,6 +60,11 @@ The local Vite server is available at `http://localhost:5173`.
 
 The frontend uses **HttpOnly cookies** for the session (ADR-012). There is **no JWT in localStorage or sessionStorage** — the token is invisible to JavaScript by design.
 
+For the complete password-recovery UI, local Inbucket verification, callback
+contract, and production Supabase delivery checklist, see
+[`.docs/PASSWORD-RECOVERY.md`](.docs/PASSWORD-RECOVERY.md) and the API
+repository's [recovery runbook](../api/.docs/PASSWORD-RECOVERY.md).
+
 ### How it works
 
 1. `POST /v1/auth/login` and `POST /v1/auth/register` set three cookies:
