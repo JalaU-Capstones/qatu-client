@@ -60,6 +60,11 @@ The local Vite server is available at `http://localhost:5173`.
 
 The frontend uses **HttpOnly cookies** for the session (ADR-012). There is **no JWT in localStorage or sessionStorage** — the token is invisible to JavaScript by design.
 
+For the complete password-recovery UI, local Inbucket verification, callback
+contract, and production Supabase delivery checklist, see
+[`.docs/PASSWORD-RECOVERY.md`](.docs/PASSWORD-RECOVERY.md) and the API
+repository's [recovery runbook](../api/.docs/PASSWORD-RECOVERY.md).
+
 ### How it works
 
 1. `POST /v1/auth/login` and `POST /v1/auth/register` set three cookies:
@@ -67,10 +72,34 @@ The frontend uses **HttpOnly cookies** for the session (ADR-012). There is **no 
    - `refresh_token` (HttpOnly, Secure in prod, SameSite=Strict, 30d TTL)
    - `csrf_token` (readable, SameSite=Strict, 1h TTL) — for CSRF double-submit
 2. Every request uses `credentials: 'include'` (`apiFetch` does this automatically).
-3. Mutating requests (`POST`/`PATCH`/`PUT`/`DELETE`) on non-`/auth/*` paths attach `X-CSRF-Token` from the `csrf_token` cookie.
-4. On `401 REFRESH_REQUIRED`, `apiFetch` calls `POST /v1/auth/refresh` once and retries the original request with fresh cookies. On failure, it clears the local state and emits `qatu:auth-expired`.
+3. Mutating requests (`POST`/`PATCH`/`PUT`/`DELETE`) attach `X-CSRF-Token` from the `csrf_token` cookie. Only the explicit auth allowlist is exempt (`/auth/login`, `/auth/register`, `/auth/refresh`, `/auth/logout`, `/auth/oauth/exchange`, `/auth/forgot-password`, `/auth/recovery/exchange`). `POST /auth/reset-password` **requires** the header.
+4. On `401 REFRESH_REQUIRED`, `apiFetch` calls `POST /auth/refresh` once and retries the original request with fresh cookies. On failure, it clears the local state and emits `qatu:auth-expired`. `401`s from `/auth/recovery/exchange` and `/auth/reset-password` are surfaced as-is (never converted into `SESSION_EXPIRED`).
 5. On boot, `AuthBootstrapService` calls `GET /v1/auth/me` to revalidate the session from the cookie. The header paints from the `sessionStorage` cache for optimistic UI.
 6. `POST /v1/auth/logout` invalidates the session on the server and clears the cookies.
+
+### Password recovery (ADR-022 / SP-35)
+
+Recovery is fully backend-mediated. The SPA never stores recovery tokens in
+`localStorage`, `sessionStorage`, `console.log`, or the address bar.
+
+| Route (SPA)        | API endpoint                      | Purpose                                                                                                                                           |
+| ------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/forgot-password` | `POST /v1/auth/forgot-password`   | Sends the recovery email. Always shows the same generic message, whether or not the address exists.                                               |
+| `/reset-password`  | `POST /v1/auth/recovery/exchange` | Reads `token_hash` + `type=recovery` from the callback URL, scrubs the URL with `history.replaceState`, then verifies the credential server-side. |
+| `/reset-password`  | `POST /v1/auth/reset-password`    | With the recovery session and `X-CSRF-Token`, sets the new password and clears all four cookies.                                                  |
+
+Flow:
+
+1. The login form's “¿Olvidaste tu contraseña?” link navigates to `/forgot-password`.
+2. `ForgotPasswordViewModel` validates the email and calls the backend. The view always renders `Si el correo electrónico está registrado, recibirás un enlace para restablecer tu contraseña.` (also on `429`/network errors it shows an actionable message, never account state).
+3. Supabase redirects to `${FRONTEND_URL}/reset-password?token_hash=…&type=recovery`. `ResetPasswordViewModel` extracts the credential, immediately replaces the URL with `/reset-password` and posts it once to the exchange endpoint.
+4. A valid exchange sets `access_token`, `refresh_token`, `csrf_token` and `recovery_mode=1`. While `recovery_mode=1` is present, every authenticated endpoint except `POST /v1/auth/reset-password` returns `403 RECOVERY_SESSION_RESTRICTED`.
+5. The form reuses the existing password policy (≥8 characters, uppercase, lowercase, number and special character), shows the strength meter and submits both passwords. On success it shows a confirmation and redirects to `/login`; the backend clears all four cookies, so the recovery session cannot be replayed.
+6. Invalid, expired or already-used links show an “enlace inválido o expirado” state with a button back to `/forgot-password`.
+
+`FRONTEND_URL` must be the canonical browser origin for each environment, and
+`${FRONTEND_URL}/reset-password` must be in the Supabase **Redirect URLs**
+allowlist. The backend never accepts a redirect target from request input.
 
 ### SameSite=Strict deployment requirement
 
@@ -99,6 +128,37 @@ pnpm test:e2e:auth
 ```
 
 Scenarios covered: fresh visit, login → avatar, reload → persists, logout → cleared, cookie deletion → anonymous, sessionStorage clear + reload → rehydrate via `/me`.
+
+Run the password-recovery security E2E (7 ADR-022 controls) against the same
+backend. The script prints only PASS/FAIL/SKIP — never tokens, cookies, emails
+or passwords:
+
+```bash
+# Controls that need no secrets:
+pnpm test:e2e:recovery
+
+# Full run: provide a fresh one-time recovery token plus the account email
+E2E_RECOVERY_TOKEN_HASH=<fresh-token-hash> \
+E2E_RECOVERY_EMAIL=<account-email> \
+E2E_RECOVERY_NEW_PASSWORD='NewStrongPassword456!' \
+E2E_EXPIRED_RECOVERY_TOKEN_HASH=<expired-token-hash> \
+pnpm test:e2e:recovery
+```
+
+Environment:
+
+| Variable                           | Required for        | Notes                                         |
+| ---------------------------------- | ------------------- | --------------------------------------------- |
+| `E2E_API_BASE_URL` (or `BASE_URL`) | all                 | Defaults to `http://localhost:3000`.          |
+| `E2E_RECOVERY_TOKEN_HASH`          | controls 1, 3, 6, 7 | Fresh, single-use recovery credential.        |
+| `E2E_RECOVERY_EMAIL`               | control 1           | Account that owns the token (printed masked). |
+| `E2E_RECOVERY_NEW_PASSWORD`        | controls 1, 7       | Must satisfy the backend password policy.     |
+| `E2E_EXPIRED_RECOVERY_TOKEN_HASH`  | control 2           | Expired/used credential.                      |
+
+Controls: valid full flow, expired link (`401`), replayed link (`401`),
+malformed callback (`400`/`401`), anti-enumeration (`200` identical),
+CSRF/recovery-session restrictions (`403`), and cookie invalidation after the
+password change.
 
 See `.docs/ARCHITECTURE.md` §"Auth Flow (Cookie-Based)" and `.docs/TROUBLESHOOTING.md` §"Auth (Cookie-Based Session)" for details.
 

@@ -39,6 +39,7 @@ import './views/pages/edit-product-modal.css';
 import './views/pages/admin-categories.css';
 import './views/pages/categories.css';
 import './views/pages/conversations.css';
+import './views/pages/password-recovery.css';
 
 import { AuthApi } from './models/api/AuthApi.js';
 import { CategoriesApi } from './models/api/CategoriesApi.js';
@@ -80,11 +81,13 @@ import { CategoriesPageView } from './views/pages/CategoriesView.js';
 import { CheckoutView } from './views/pages/CheckoutView.js';
 import { ConversationsPageView } from './views/pages/ConversationsPageView.js';
 import { EditProductView } from './views/pages/EditProductView.js';
+import { ForgotPasswordPageView } from './views/pages/ForgotPasswordPageView.js';
 import { HomeView } from './views/pages/HomeView.js';
 import { OrderConfirmationView } from './views/pages/OrderConfirmationView.js';
 import { OrdersPageView } from './views/pages/OrdersPageView.js';
 import { ProductDetailView } from './views/pages/ProductDetailView.js';
 import { ProfileView } from './views/pages/ProfileView.js';
+import { ResetPasswordPageView } from './views/pages/ResetPasswordPageView.js';
 import { SellerApplyPageView } from './views/pages/SellerApplyPageView.js';
 import { SellerOrdersPageView } from './views/pages/SellerOrdersPageView.js';
 import { SellerProductFormView } from './views/pages/SellerProductFormView.js';
@@ -498,6 +501,7 @@ if (app) {
         authRedirectStore.clearReturnTo();
         router.navigate(returnTo || path || '/');
       },
+      onForgotPassword: () => router.navigate('/forgot-password'),
       onModeChange: (newMode) => {
         const targetPath = newMode === 'register' ? '/register' : '/login';
         if (window.location.pathname !== targetPath) {
@@ -508,6 +512,24 @@ if (app) {
     view.mount(mainEl);
     currentPageView = view;
     activeAuth = view;
+  };
+
+  const renderForgotPassword = () => {
+    document.body.dataset.route = 'auth';
+    clearCurrentView('auth');
+    currentPageView = new ForgotPasswordPageView({
+      onNavigate: (path) => router.navigate(path),
+    });
+    currentPageView.mount(mainEl);
+  };
+
+  const renderResetPassword = () => {
+    document.body.dataset.route = 'auth';
+    clearCurrentView('auth');
+    currentPageView = new ResetPasswordPageView({
+      onNavigate: (path) => router.navigate(path),
+    });
+    currentPageView.mount(mainEl);
   };
 
   const renderSellerApply = async () => {
@@ -709,6 +731,8 @@ if (app) {
   router.addRoute('/conversations', () => renderConversations());
   router.addRoute('/register', () => renderAuth('register'));
   router.addRoute('/login', () => renderAuth('login'));
+  router.addRoute('/forgot-password', () => renderForgotPassword());
+  router.addRoute('/reset-password', () => renderResetPassword());
   router.addRoute('/seller/apply', () => renderSellerApply());
   router.addRoute('/apply-seller', () => renderSellerApply());
   router.addRoute('/admin/reports', () => renderAdminReports());
@@ -716,13 +740,6 @@ if (app) {
   router.addRoute('/admin/seller-applications', () => renderAdminSellerApplications());
   router.addRoute('/admin/logs', () => renderAdminAuditLogs());
   router.addRoute('/admin/categories', () => renderAdminCategories());
-
-  router.addRoute('/auth/callback', () => {
-    clearCurrentView();
-    const view = new AuthCallbackView();
-    mainEl.appendChild(view.render());
-    currentPageView = view;
-  });
 
   router.addRoute('/auth/callback', () => {
     clearCurrentView();

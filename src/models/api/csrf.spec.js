@@ -1,4 +1,10 @@
-import { getCsrfToken, isCsrfExemptPath, isMutatingMethod, readCookie } from './csrf.js';
+import {
+  getCsrfToken,
+  isCsrfExemptPath,
+  isMutatingMethod,
+  isRecoveryAuthPath,
+  readCookie,
+} from './csrf.js';
 
 describe('csrf helpers', () => {
   beforeEach(() => {
@@ -60,12 +66,26 @@ describe('csrf helpers', () => {
   });
 
   describe('isCsrfExemptPath', () => {
-    it('returns true for auth paths', () => {
-      expect(isCsrfExemptPath('/auth/login')).toBe(true);
-      expect(isCsrfExemptPath('/auth/register')).toBe(true);
-      expect(isCsrfExemptPath('/auth/refresh')).toBe(true);
-      expect(isCsrfExemptPath('/auth/logout')).toBe(true);
-      expect(isCsrfExemptPath('/auth/me')).toBe(true);
+    it('returns true only for the explicit auth allowlist', () => {
+      [
+        '/auth/register',
+        '/auth/login',
+        '/auth/refresh',
+        '/auth/logout',
+        '/auth/oauth/exchange',
+        '/auth/forgot-password',
+        '/auth/recovery/exchange',
+      ].forEach((path) => {
+        expect(isCsrfExemptPath(path)).toBe(true);
+      });
+    });
+
+    it('does NOT exempt other paths under /auth/', () => {
+      expect(isCsrfExemptPath('/auth/me')).toBe(false);
+      expect(isCsrfExemptPath('/auth/reset-password')).toBe(false);
+      expect(isCsrfExemptPath('/auth/evil-mutation')).toBe(false);
+      expect(isCsrfExemptPath('/auth')).toBe(false);
+      expect(isCsrfExemptPath('/auth/')).toBe(false);
     });
 
     it('returns false for non-auth paths', () => {
@@ -77,6 +97,21 @@ describe('csrf helpers', () => {
     it('returns false for undefined/non-string', () => {
       expect(isCsrfExemptPath(undefined)).toBe(false);
       expect(isCsrfExemptPath(null)).toBe(false);
+    });
+  });
+
+  describe('isRecoveryAuthPath', () => {
+    it('matches only the password-recovery endpoints', () => {
+      expect(isRecoveryAuthPath('/auth/recovery/exchange')).toBe(true);
+      expect(isRecoveryAuthPath('/auth/reset-password')).toBe(true);
+      expect(isRecoveryAuthPath('/auth/login')).toBe(false);
+      expect(isRecoveryAuthPath('/orders')).toBe(false);
+      expect(isRecoveryAuthPath(undefined)).toBe(false);
+    });
+
+    it('ignores query strings and hash fragments', () => {
+      expect(isRecoveryAuthPath('/auth/reset-password?from=email')).toBe(true);
+      expect(isRecoveryAuthPath('/auth/recovery/exchange#top')).toBe(true);
     });
   });
 });
@@ -154,9 +189,9 @@ describe('csrf helpers', () => {
         expect(() => isMutatingMethod(42)).toThrowError(TypeError);
       });
 
-      it('exempts only paths under /auth/', () => {
+      it('exempts only the explicit allowlist', () => {
         expect(isCsrfExemptPath('/auth')).toBe(false);
-        expect(isCsrfExemptPath('/auth/')).toBe(true);
+        expect(isCsrfExemptPath('/auth/')).toBe(false);
         expect(isCsrfExemptPath('/Auth/login')).toBe(false);
         expect(isCsrfExemptPath('/auth/login?x=1')).toBe(true);
         expect(isCsrfExemptPath('/oauth/token')).toBe(false);

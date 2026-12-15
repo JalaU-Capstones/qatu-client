@@ -447,3 +447,117 @@ describe('AuthApi', () => {
     });
   })();
 })();
+
+describe('AuthApi password recovery', () => {
+  let api;
+  let fetchSpy;
+  const jsonResponse = (body, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  beforeEach(() => {
+    api = new AuthApi();
+    fetchSpy = spyOn(window, 'fetch');
+  });
+
+  it('posts the email to /auth/forgot-password and returns the generic body', async () => {
+    fetchSpy.and.resolveTo(
+      jsonResponse({
+        data: { message: 'Si el correo está registrado, recibirás un enlace.' },
+        meta: { timestamp: '2026-12-15T00:00:00.000Z' },
+      })
+    );
+
+    const result = await api.requestPasswordRecovery('buyer@example.com');
+
+    expect(fetchSpy.calls.first().args[0]).toMatch(/\/auth\/forgot-password$/);
+    expect(fetchSpy.calls.first().args[1]).toEqual(
+      jasmine.objectContaining({ method: 'POST', body: '{"email":"buyer@example.com"}' })
+    );
+    expect(result.data.message).toContain('enlace');
+  });
+
+  it('maps a 429 on forgot-password to an error with status and code', async () => {
+    fetchSpy.and.resolveTo(
+      jsonResponse({ error: { code: 'TOO_MANY_REQUESTS', message: 'Too many requests' } }, 429)
+    );
+
+    try {
+      await api.requestPasswordRecovery('buyer@example.com');
+      fail('expected requestPasswordRecovery to throw');
+    } catch (error) {
+      expect(error.message).toBe('Too many requests');
+      expect(error.status).toBe(429);
+      expect(error.code).toBe('TOO_MANY_REQUESTS');
+    }
+  });
+
+  it('exchanges the recovery credential with type=recovery by default', async () => {
+    fetchSpy.and.resolveTo(jsonResponse({ data: { recovery: true } }));
+
+    const result = await api.exchangePasswordRecovery({ token_hash: 'unit-test-token' });
+
+    expect(fetchSpy.calls.first().args[0]).toMatch(/\/auth\/recovery\/exchange$/);
+    expect(fetchSpy.calls.first().args[1].body).toBe(
+      '{"token_hash":"unit-test-token","type":"recovery"}'
+    );
+    expect(result.data.recovery).toBe(true);
+  });
+
+  it('preserves the backend code for expired or replayed credentials', async () => {
+    fetchSpy.and.resolveTo(
+      jsonResponse(
+        {
+          error: {
+            code: 'INVALID_OR_EXPIRED_RECOVERY_TOKEN',
+            message: 'Invalid or expired recovery token',
+          },
+        },
+        401
+      )
+    );
+
+    try {
+      await api.exchangePasswordRecovery({ token_hash: 'unit-test-token' });
+      fail('expected exchangePasswordRecovery to throw');
+    } catch (error) {
+      expect(error.status).toBe(401);
+      expect(error.code).toBe('INVALID_OR_EXPIRED_RECOVERY_TOKEN');
+      expect(error.message).toBe('Invalid or expired recovery token');
+    }
+  });
+
+  it('posts both passwords to /auth/reset-password', async () => {
+    fetchSpy.and.resolveTo(jsonResponse({ data: { message: 'ok' } }));
+
+    const result = await api.resetPassword({
+      new_password: 'NewStrongPassword456!',
+      confirm_password: 'NewStrongPassword456!',
+    });
+
+    expect(fetchSpy.calls.first().args[0]).toMatch(/\/auth\/reset-password$/);
+    expect(fetchSpy.calls.first().args[1]).toEqual(
+      jasmine.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          new_password: 'NewStrongPassword456!',
+          confirm_password: 'NewStrongPassword456!',
+        }),
+      })
+    );
+    expect(result.data.message).toBe('ok');
+  });
+
+  it('falls back to a generic message when reset fails without a body', async () => {
+    fetchSpy.and.resolveTo(new Response('', { status: 500 }));
+
+    await expectAsync(
+      api.resetPassword({
+        new_password: 'NewStrongPassword456!',
+        confirm_password: 'NewStrongPassword456!',
+      })
+    ).toBeRejectedWithError('No se pudo actualizar la contraseña');
+  });
+});
