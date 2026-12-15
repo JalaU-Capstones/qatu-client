@@ -65,21 +65,40 @@ resolve_latest_lts_tag() {
     python3 -c 'import json,re,sys; tags=json.load(sys.stdin).get("tags",[]); matches=sorted((t for t in tags if re.fullmatch(r"LTS-[0-9]+\.[0-9]+\.[0-9]+",t)), key=lambda t: tuple(map(int,t[4:].split(".")))); print(matches[-1] if matches else "")'
 }
 
+trim() {
+  printf '%s' "$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
+}
+
 resolve_ci_alias() {
   primary="$1"
   alias="$2"
   eval "primary_value=\${$primary:-}"
   eval "alias_value=\${$alias:-}"
+  primary_value="$(trim "$primary_value")"
+  alias_value="$(trim "$alias_value")"
   if [ -n "$primary_value" ]; then printf '%s' "$primary_value"; else printf '%s' "$alias_value"; fi
 }
 
 PROD_CLIENT_IMAGE="$(resolve_ci_alias PROD_CLIENT_IMAGE CLIENT_IMAGE)"
 PROD_CLIENT_IMAGE_VERSION="$(resolve_ci_alias PROD_CLIENT_IMAGE_VERSION CLIENT_IMAGE_VERSION)"
+PROD_TARGET_HOST_IP="$(trim "$PROD_TARGET_HOST_IP")"
+PROD_TARGET_SSH_USER="$(trim "$PROD_TARGET_SSH_USER")"
+PROD_BASTION_HOST="$(trim "$PROD_BASTION_HOST")"
+PROD_BASTION_USER="$(trim "$PROD_BASTION_USER")"
+PROD_PUBLIC_HOSTNAME="$(trim "$PROD_PUBLIC_HOSTNAME")"
+PROD_FRONTEND_URL="$(resolve_ci_alias PROD_FRONTEND_URL FRONTEND_URL)"
+PROD_API_URL="$(resolve_ci_alias PROD_API_URL API_URL)"
+PROD_CORS_ALLOWED_ORIGINS="$(resolve_ci_alias PROD_CORS_ALLOWED_ORIGINS CORS_ALLOWED_ORIGINS)"
 
 if [ -z "$PROD_CLIENT_IMAGE" ] && [ -z "$PROD_CLIENT_IMAGE_VERSION" ]; then
   PROD_VERSION="$(resolve_latest_lts_tag)"
+  if [ -z "$PROD_VERSION" ]; then
+    printf 'No published ghcr.io/jalau-capstones/qatu-client:LTS-X.Y.Z tag was found.\n' >&2
+    exit 1
+  fi
 elif [ -n "$PROD_CLIENT_IMAGE" ] && [ -z "$PROD_CLIENT_IMAGE_VERSION" ]; then
-  PROD_VERSION="${PROD_CLIENT_IMAGE##*:}"
+  image_without_digest="${PROD_CLIENT_IMAGE%%@*}"
+  PROD_VERSION="${image_without_digest##*:}"
 elif [ -z "$PROD_CLIENT_IMAGE" ] && [ -n "$PROD_CLIENT_IMAGE_VERSION" ]; then
   PROD_VERSION="$PROD_CLIENT_IMAGE_VERSION"
 else
@@ -92,7 +111,8 @@ if ! printf '%s\n' "$PROD_VERSION" | grep -Eq '^LTS-[0-9]+\.[0-9]+\.[0-9]+$'; th
 fi
 
 PROD_IMAGE="${PROD_CLIENT_IMAGE:-ghcr.io/jalau-capstones/qatu-client:$PROD_VERSION}"
-IMAGE_TAG="${PROD_IMAGE##*:}"
+IMAGE_WITHOUT_DIGEST="${PROD_IMAGE%%@*}"
+IMAGE_TAG="${IMAGE_WITHOUT_DIGEST##*:}"
 if [ "$IMAGE_TAG" != "$PROD_VERSION" ]; then
   printf 'Production image tag %s and version %s disagree.\n' \
     "$IMAGE_TAG" "$PROD_VERSION" >&2
@@ -120,6 +140,9 @@ fi
 WORK="$(mktemp -d)"
 ASKPASS="$(mktemp)"
 cleanup() {
+  for sock in "$WORK/.ssh"/cm-* "$WORK/.ssh/cp"/*; do
+    [ -S "$sock" ] && ssh -S "$sock" -O exit dummy >/dev/null 2>&1 || true
+  done
   rm -f "$ASKPASS"
   rm -rf "$WORK"
 }
@@ -142,7 +165,7 @@ export GIT_TERMINAL_PROMPT=0
 printf 'Cloning tracking %s at %s\n' "$TRACKING_REPO_URL" "$TRACKING_REF"
 git clone --depth 1 --branch "$TRACKING_REF" "$TRACKING_REPO_URL" "$WORK/tracking"
 
-install -d -m 700 "$WORK/.ssh"
+install -d -m 700 "$WORK/.ssh" "$WORK/.ssh/cp"
 write_secret "$WORK/.ssh/qatu-bastion" "$PROD_BASTION_SSH_KEY"
 write_secret "$WORK/.ssh/qatu-target" "$PROD_TARGET_SSH_KEY"
 cat >"$WORK/.ssh/config" <<EOF
@@ -151,9 +174,23 @@ Host $PROD_BASTION_HOST
   IdentityFile $WORK/.ssh/qatu-bastion
   IdentitiesOnly yes
   StrictHostKeyChecking accept-new
+  ControlMaster auto
+  ControlPersist 120s
+  ControlPath $WORK/.ssh/cm-%C
+  ServerAliveInterval 30
+  ServerAliveCountMax 6
+  TCPKeepAlive yes
+  ConnectTimeout 30
+
+Host *
+  ServerAliveInterval 30
+  ServerAliveCountMax 6
+  TCPKeepAlive yes
+  ConnectTimeout 30
 EOF
 chmod 600 "$WORK/.ssh/config"
-export ANSIBLE_SSH_ARGS="-F $WORK/.ssh/config"
+export ANSIBLE_SSH_CONTROL_PATH_DIR="$WORK/.ssh/cp"
+export ANSIBLE_SSH_ARGS="-F $WORK/.ssh/config -C -o ControlMaster=auto -o ControlPersist=120s"
 
 write_secret "$WORK/tracking/inventories/prod/group_vars/all/vault.yml" "$PROD_VAULT_YML"
 if [ -f "$PROD_VAULT_PASSWORD" ]; then
@@ -174,12 +211,24 @@ export CLIENT_IMAGE="$PROD_IMAGE"
 export CLIENT_IMAGE_VERSION="$PROD_VERSION"
 export DEPLOYMENT_SHA="${DEPLOYMENT_SHA:-${CI_COMMIT_SHA:-${GITHUB_SHA:-unknown}}}"
 export DEPLOY_FORCE="${DEPLOY_FORCE:-false}"
+if [ -n "$PROD_FRONTEND_URL" ]; then
+  export FRONTEND_URL="$PROD_FRONTEND_URL"
+fi
+if [ -n "$PROD_API_URL" ]; then
+  export API_URL="$PROD_API_URL"
+fi
+if [ -n "$PROD_CORS_ALLOWED_ORIGINS" ]; then
+  export CORS_ALLOWED_ORIGINS="$PROD_CORS_ALLOWED_ORIGINS"
+fi
 
 cd "$WORK/tracking"
+if ! command -v ansible-playbook >/dev/null 2>&1; then
+  python3 -m pip install --user 'ansible>=9,<11'
+fi
+export PATH="$HOME/.local/bin:$PATH"
 ansible-galaxy collection install -r requirements.yml -p collections
 export ANSIBLE_CONFIG="$WORK/tracking/ansible.cfg"
 export ANSIBLE_COLLECTIONS_PATH="$WORK/tracking/collections"
-export PATH="$HOME/.local/bin:$PATH"
 
 umask 077
 cat >.env <<EOF
@@ -194,6 +243,15 @@ CLIENT_IMAGE_VERSION=$CLIENT_IMAGE_VERSION
 DEPLOYMENT_SHA=$DEPLOYMENT_SHA
 DEPLOY_FORCE=$DEPLOY_FORCE
 EOF
+if [ -n "$PROD_FRONTEND_URL" ]; then
+  printf 'FRONTEND_URL=%s\n' "$PROD_FRONTEND_URL" >>.env
+fi
+if [ -n "$PROD_API_URL" ]; then
+  printf 'API_URL=%s\n' "$PROD_API_URL" >>.env
+fi
+if [ -n "$PROD_CORS_ALLOWED_ORIGINS" ]; then
+  printf 'CORS_ALLOWED_ORIGINS=%s\n' "$PROD_CORS_ALLOWED_ORIGINS" >>.env
+fi
 chmod 600 .env
 
 . ./scripts/load-env.sh
